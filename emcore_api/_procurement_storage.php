@@ -225,7 +225,7 @@ function emcore_procurement_absolute_path($relativePath)
     return $resolved;
 }
 
-function emcore_procurement_send_download($row)
+function emcore_procurement_send_download($row, $stream = false)
 {
     if ($row['record_origin'] !== 'managed' || empty($row['storage_path'])) {
         throw new EmcoreHttpException(409, 'فایل قدیمی فقط به‌صورت مرجع ثبت شده و در مخزن جدید موجود نیست');
@@ -250,6 +250,11 @@ function emcore_procurement_send_download($row)
             : null,
     ]);
 
+    if ($stream) {
+        // Send binary bytes without buffering them in the PHP worker.
+        ini_set('zlib.output_compression', '0');
+        while (ob_get_level() > 0 && ob_end_clean()) {}
+    }
     $safeAscii = preg_replace('/[^A-Za-z0-9._-]+/', '_', (string)$row['original_filename']);
     if ($safeAscii === '' || $safeAscii === null) {
         $safeAscii = 'download.' . $row['extension'];

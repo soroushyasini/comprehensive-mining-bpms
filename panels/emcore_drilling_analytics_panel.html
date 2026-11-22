@@ -19,6 +19,7 @@
       --shadow: 0 18px 45px rgba(26,35,31,.16);
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body {
       margin: 0;
       padding: 12px;
@@ -80,6 +81,7 @@
     .card-head h2 { margin: 0; font-size: 13px; }
     .card-head small { color: #dce4df; }
     .chart-scroll { min-height: 260px; padding: 10px; overflow-x: auto; direction: ltr; }
+    .chart-scroll-auto { min-height: 0; }
     svg { display: block; min-width: 100%; height: 260px; overflow: visible; }
     .legend { display: flex; gap: 16px; padding: 0 14px 12px; color: var(--muted); font-size: 11px; }
     .legend i { display: inline-block; width: 10px; height: 10px; margin-left: 5px; vertical-align: -1px; }
@@ -96,8 +98,8 @@
     .progress-summary span { display: block; color: var(--muted); font-size: 10px; }
     .progress-summary strong { display: block; margin-top: 8px; color: var(--coal); font-size: 17px; direction: ltr; text-align: right; font-variant-numeric: tabular-nums; }
     .progress-chart-scroll { position: relative; min-height: 600px; padding: 8px 8px 0; overflow-x: auto; direction: ltr; }
-    .progress-chart-stage { position: relative; min-width: 860px; }
-    #boreholeProgressChart { min-width: 860px; height: 590px; }
+    .progress-chart-stage { position: relative; min-width: 920px; }
+    #boreholeProgressChart { min-width: 920px; height: 590px; }
     .progress-tooltip { position: absolute; z-index: 2; width: 210px; padding: 9px 11px; color: #fff; background: rgba(23,32,29,.96); border: 1px solid rgba(255,255,255,.18); box-shadow: 0 8px 24px rgba(23,32,29,.24); direction: rtl; text-align: right; pointer-events: none; line-height: 1.65; }
     .progress-tooltip strong, .progress-tooltip span { display: block; }
     .progress-tooltip span { color: #e2e8e5; font-size: 10px; }
@@ -204,19 +206,19 @@
       </article>
       <article class="card">
         <div class="card-head"><h2>ساعت واقعی هر نفر</h2><small>۱۲ نفر اول؛ بدون برآورد جایگزین</small></div>
-        <div class="chart-scroll"><svg id="roleChart" role="img" aria-label="نمودار ساعت واقعی هر یک از کارکنان"></svg></div>
+        <div class="chart-scroll chart-scroll-auto"><svg id="roleChart" role="img" aria-label="نمودار ساعت واقعی هر یک از کارکنان"></svg></div>
       </article>
       <article class="card">
         <div class="card-head"><h2>دلایل توقف و عدم حفاری</h2><small>تعداد گزارش درگیر</small></div>
-        <div class="chart-scroll"><svg id="downtimeChart" role="img" aria-label="نمودار دلایل توقف حفاری"></svg></div>
+        <div class="chart-scroll chart-scroll-auto"><svg id="downtimeChart" role="img" aria-label="نمودار دلایل توقف حفاری"></svg></div>
       </article>
       <article class="card">
         <div class="card-head"><h2>تولید دستگاه‌ها</h2><small>متر حفاری</small></div>
-        <div class="chart-scroll"><svg id="rigChart" role="img" aria-label="نمودار تولید دستگاه‌های حفاری"></svg></div>
+        <div class="chart-scroll chart-scroll-auto"><svg id="rigChart" role="img" aria-label="نمودار تولید دستگاه‌های حفاری"></svg></div>
       </article>
       <article class="card">
         <div class="card-head"><h2>تولید گمانه‌ها</h2><small>متر حفاری</small></div>
-        <div class="chart-scroll"><svg id="boreholeChart" role="img" aria-label="نمودار تولید گمانه‌ها"></svg></div>
+        <div class="chart-scroll chart-scroll-auto"><svg id="boreholeChart" role="img" aria-label="نمودار تولید گمانه‌ها"></svg></div>
       </article>
       <article class="card card-wide">
         <div class="card-head"><h2>جزئیات عملکرد گمانه</h2><small>عمق نهایی، منابع و پوشش ساعت واقعی</small></div>
@@ -312,16 +314,19 @@
     if (textValue !== undefined) node.textContent = textValue;
     return node;
   }
-  function emptySvg(svg, message) {
-    svg.empty().attr('viewBox', '0 0 600 260').append(svgElement('text', { x: 300, y: 132, 'text-anchor': 'middle', fill: '#68736e', 'font-size': 13, direction: 'rtl' }, message));
+  function emptySvg(svg, message, requestedHeight) {
+    var height = requestedHeight || 112;
+    svg.empty().attr('viewBox', '0 0 680 ' + height).attr('height', height);
+    svg.css('height', height + 'px').append(svgElement('text', { x: 340, y: height / 2 + 5, 'text-anchor': 'middle', fill: '#68736e', 'font-size': 13, direction: 'rtl' }, message));
   }
   function horizontalBars(svgId, rows, label, value, color, unit, missing) {
     var svg = $(svgId).empty();
     if (!rows.length) { emptySvg(svg, 'داده‌ای برای نمایش وجود ندارد.'); return; }
-    var shown = rows.slice(0, 12), width = 680, rowHeight = 34, height = Math.max(260, 40 + shown.length * rowHeight);
+    var shown = rows.slice(0, 12), width = 680, rowHeight = 34, height = Math.max(76, 40 + shown.length * rowHeight);
     var values = $.map(shown, function (row) { return Number(value(row) || 0); });
     var maximum = Math.max.apply(Math, values.concat([1]));
     svg.attr('viewBox', '0 0 ' + width + ' ' + height).attr('height', height);
+    svg.css('height', height + 'px');
     $.each(shown, function (index, row) {
       var y = 22 + index * rowHeight, barWidth = Math.max(0, Number(value(row) || 0) / maximum * 390);
       svg.append(svgElement('text', { x: 660, y: y + 14, 'text-anchor': 'end', fill: '#26322e', 'font-size': 11, direction: 'rtl' }, label(row)));
@@ -339,15 +344,15 @@
     return match ? Math.floor(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) / 86400000) : null;
   }
   function progressY(value, minimum, maximum, top, height) { return top + height - (value - minimum) / (maximum - minimum) * height; }
-  function appendProgressAxis(svg, width, left, top, height, minimum, maximum) {
+  function appendProgressAxis(svg, width, left, right, top, height, minimum, maximum) {
     for (var tick = 0; tick <= 4; tick += 1) {
       var value = minimum + (maximum - minimum) * tick / 4, y = progressY(value, minimum, maximum, top, height);
-      svg.append(svgElement('line', { x1: left, y1: y, x2: width - 30, y2: y, stroke: Math.abs(value) < .0001 ? '#a8a092' : '#e5e0d5', 'stroke-width': Math.abs(value) < .0001 ? 1.5 : 1 }));
-      svg.append(svgElement('text', { x: left - 9, y: y + 4, 'text-anchor': 'end', fill: '#68736e', 'font-size': 9 }, number(value, 1)));
+      svg.append(svgElement('line', { x1: left, y1: y, x2: width - right, y2: y, stroke: Math.abs(value) < .0001 ? '#a8a092' : '#e5e0d5', 'stroke-width': Math.abs(value) < .0001 ? 1.5 : 1 }));
+      svg.append(svgElement('text', { x: left - 11, y: y + 4, 'text-anchor': 'end', fill: '#68736e', 'font-size': 11 }, number(value, 1)));
     }
     if (minimum < 0 && maximum > 0) {
       var zeroY = progressY(0, minimum, maximum, top, height);
-      svg.append(svgElement('line', { x1: left, y1: zeroY, x2: width - 30, y2: zeroY, stroke: '#a8a092', 'stroke-width': 1.5 }));
+      svg.append(svgElement('line', { x1: left, y1: zeroY, x2: width - right, y2: zeroY, stroke: '#a8a092', 'stroke-width': 1.5 }));
     }
   }
   function showProgressTooltip(row, x) {
@@ -360,7 +365,7 @@
     tooltip.append($('<span>').text('تجمعی: ' + number(row.cumulative_drilled) + ' متر'));
     tooltip.append($('<span>').text('تعداد گزارش: ' + number(row.report_count, 0)));
     if (Number(row.interval_mismatch_reports || 0) > 0) tooltip.append($('<span>').text('هشدار: اختلاف متراژ و بازه عمق در ' + number(row.interval_mismatch_reports, 0) + ' گزارش'));
-    var stageWidth = $('#progressChartStage').width() || 860;
+    var stageWidth = $('#progressChartStage').width() || 920;
     tooltip.css({ left: Math.max(4, Math.min(stageWidth - 214, x - 105)) + 'px', top: '72px' }).prop('hidden', false);
   }
   function hideProgressTooltip() { $('#progressTooltip').prop('hidden', true).empty(); }
@@ -368,7 +373,7 @@
     var svg = $('#boreholeProgressChart').empty(), chartScroll = $('#progressChartScroll');
     hideProgressTooltip();
     if (!rows.length) { chartScroll.prop('hidden', true); return; }
-    var left = 68, right = 30, height = 590, topY = 58, topHeight = 178, bottomY = 320, bottomHeight = 178;
+    var left = 86, right = 74, height = 590, topY = 58, topHeight = 178, bottomY = 320, bottomHeight = 178;
     var firstOrdinal = dateOrdinal(rows[0].report_date_en), lastOrdinal = dateOrdinal(rows[rows.length - 1].report_date_en);
     var calendarSpan = firstOrdinal !== null && lastOrdinal !== null ? Math.max(0, lastOrdinal - firstOrdinal) : rows.length - 1;
     var plotWidth = Math.max(762, Math.min(30000, Math.max(calendarSpan * 24, rows.length * 30))), width = left + right + plotWidth;
@@ -386,12 +391,12 @@
     if (cumulativeMinimum === cumulativeMaximum) cumulativeMaximum = cumulativeMinimum + 1;
     svg.attr({ viewBox: '0 0 ' + width + ' ' + height, width: width, height: height });
     $('#progressChartStage').css('width', width + 'px'); chartScroll.prop('hidden', false);
-    svg.append(svgElement('text', { x: width - right, y: 25, 'text-anchor': 'end', fill: '#26322e', 'font-size': 13, 'font-weight': 700, direction: 'rtl' }, 'حفاری روزانه بر حسب شیفت'));
-    svg.append(svgElement('text', { x: width - right, y: 286, 'text-anchor': 'end', fill: '#26322e', 'font-size': 13, 'font-weight': 700, direction: 'rtl' }, 'حفاری تجمعی ثبت‌شده'));
-    svg.append(svgElement('text', { x: 16, y: topY + topHeight / 2, fill: '#68736e', 'font-size': 9, transform: 'rotate(-90 16 ' + (topY + topHeight / 2) + ')' }, 'متر در روز'));
-    svg.append(svgElement('text', { x: 16, y: bottomY + bottomHeight / 2, fill: '#68736e', 'font-size': 9, transform: 'rotate(-90 16 ' + (bottomY + bottomHeight / 2) + ')' }, 'متر تجمعی'));
-    appendProgressAxis(svg, width, left, topY, topHeight, dailyMinimum, dailyMaximum);
-    appendProgressAxis(svg, width, left, bottomY, bottomHeight, cumulativeMinimum, cumulativeMaximum);
+    svg.append(svgElement('text', { x: left + plotWidth / 2, y: 25, 'text-anchor': 'middle', fill: '#26322e', 'font-size': 14, 'font-weight': 700, direction: 'rtl' }, 'حفاری روزانه بر حسب شیفت'));
+    svg.append(svgElement('text', { x: left + plotWidth / 2, y: 286, 'text-anchor': 'middle', fill: '#26322e', 'font-size': 14, 'font-weight': 700, direction: 'rtl' }, 'حفاری تجمعی ثبت‌شده'));
+    svg.append(svgElement('text', { x: 20, y: topY + topHeight / 2, fill: '#68736e', 'font-size': 11, transform: 'rotate(-90 20 ' + (topY + topHeight / 2) + ')' }, 'متر در روز'));
+    svg.append(svgElement('text', { x: 20, y: bottomY + bottomHeight / 2, fill: '#68736e', 'font-size': 11, transform: 'rotate(-90 20 ' + (bottomY + bottomHeight / 2) + ')' }, 'متر تجمعی'));
+    appendProgressAxis(svg, width, left, right, topY, topHeight, dailyMinimum, dailyMaximum);
+    appendProgressAxis(svg, width, left, right, bottomY, bottomHeight, cumulativeMinimum, cumulativeMaximum);
     $.each(rows, function (index, row) {
       var ordinal = dateOrdinal(row.report_date_en), ratio;
       if (calendarSpan > 0 && ordinal !== null && firstOrdinal !== null) ratio = (ordinal - firstOrdinal) / calendarSpan;
@@ -422,14 +427,14 @@
     $.each(points, function (index, point) {
       svg.append(svgElement('circle', { cx: point.x, cy: point.y, r: 3.5, fill: '#fff', stroke: '#467259', 'stroke-width': 2 }));
       if (index % labelEvery === 0 || index === points.length - 1) {
-        svg.append(svgElement('text', { x: point.x, y: 526, 'text-anchor': 'end', fill: '#68736e', 'font-size': 9, transform: 'rotate(-35 ' + point.x + ' 526)' }, point.row.report_date_fa));
+        svg.append(svgElement('text', { x: point.x, y: 526, 'text-anchor': 'end', fill: '#68736e', 'font-size': 11, transform: 'rotate(-35 ' + point.x + ' 526)' }, point.row.report_date_fa));
       }
       var hitWidth = Math.max(30, Math.min(72, plotWidth / Math.max(rows.length, 1)));
       var hit = svgElement('rect', { x: point.x - hitWidth / 2, y: topY, width: hitWidth, height: bottomY + bottomHeight - topY, fill: 'transparent', tabindex: 0, role: 'img', 'aria-label': point.row.report_date_fa + '، حفاری روزانه ' + number(point.row.daily_total) + ' متر، تجمعی ' + number(point.row.cumulative_drilled) + ' متر' });
       $(hit).on('mouseenter focus', function () { showProgressTooltip(point.row, point.x); }).on('mouseleave blur', hideProgressTooltip);
       svg.append(hit);
     });
-    svg.append(svgElement('text', { x: left + plotWidth / 2, y: 578, 'text-anchor': 'middle', fill: '#68736e', 'font-size': 10, direction: 'rtl' }, 'تاریخ گزارش'));
+    svg.append(svgElement('text', { x: left + plotWidth / 2, y: 578, 'text-anchor': 'middle', fill: '#68736e', 'font-size': 12, direction: 'rtl' }, 'تاریخ گزارش'));
   }
   function renderProgressTable(rows) {
     var host = $('#progressTableHost').empty();
@@ -498,8 +503,17 @@
   }
   function renderKpis(summary) {
     $('#kDrill').text(number(summary.drilled_meters));
-    $('#kCrewHours').text(number(summary.actual_worked_hours));
-    $('#kCoverage').text('پوشش داده ' + number(summary.worked_hours_coverage_percent, 1) + '٪');
+    var crewEntries = Number(summary.crew_entries || 0), knownHours = Number(summary.known_worked_hours || 0);
+    if (!crewEntries) {
+      $('#kCrewHours').css('direction', 'rtl').text('—');
+      $('#kCoverage').text('نیرویی ثبت نشده');
+    } else if (!knownHours) {
+      $('#kCrewHours').css('direction', 'rtl').text('نامشخص');
+      $('#kCoverage').text('۰٪ پوشش؛ همه ساعت‌ها ثبت‌نشده');
+    } else {
+      $('#kCrewHours').css('direction', 'ltr').text(number(summary.actual_worked_hours));
+      $('#kCoverage').text('پوشش داده ' + number(summary.worked_hours_coverage_percent, 1) + '٪');
+    }
     $('#kProductivity').text(number(summary.meters_per_rig_hour, 3));
     $('#kDieselRatio').text(number(summary.diesel_per_meter, 3));
     $('#kWaterRatio').text(number(summary.water_per_meter, 3));
@@ -516,7 +530,8 @@
       tr.append($('<td>').text(row.mine_name)); tr.append($('<td>').attr('dir','ltr').text(row.borehole_code));
       tr.append($('<td>').addClass('num').text(number(row.report_count,0))); tr.append($('<td>').addClass('num').text(number(row.drilled_meters)));
       tr.append($('<td>').addClass('num').text(number(row.latest_end_depth))); tr.append($('<td>').addClass('num').text(number(row.water_per_meter,3)));
-      tr.append($('<td>').addClass('num').text(number(row.diesel_per_meter,3))); tr.append($('<td>').addClass('num').text(number(row.actual_worked_hours)));
+      tr.append($('<td>').addClass('num').text(number(row.diesel_per_meter,3)));
+      tr.append($('<td>').addClass('num').text(Number(row.missing_worked_hours || 0) > 0 && Number(row.actual_worked_hours || 0) === 0 ? 'نامشخص' : number(row.actual_worked_hours)));
       tr.append($('<td>').addClass('num').text(number(row.missing_worked_hours,0))); body.append(tr);
     });
     host.append(table.append(body));
@@ -528,13 +543,16 @@
     var host = $('#peopleTableHost').empty();
     if (!rows.length) { host.append($('<div>').addClass('empty').text('اطلاعات پرسنلی در سابقه این گمانه وجود ندارد.')); return; }
     var table = $('<table>'), head = $('<tr>');
-    $.each(['نام ثبت‌شده','نقش‌ها','حضور در گزارش','ساعت دارای مقدار','ساعت واقعی','ردیف ساعت نامشخص'], function (_, title) { head.append($('<th>').text(title)); });
+    $.each(['نام ثبت‌شده','نقش‌ها','حضور در گزارش','حضور با ساعت ثبت‌شده','جمع ساعت واقعی','ردیف ساعت نامشخص'], function (_, title) { head.append($('<th>').text(title)); });
     table.append($('<thead>').append(head)); var body = $('<tbody>');
     $.each(rows, function (_, row) {
       var tr = $('<tr>');
       tr.append($('<td>').text(row.person_name)); tr.append($('<td>').text(roleText(row.role_keys)));
-      tr.append($('<td>').addClass('num').text(number(row.crew_entries,0))); tr.append($('<td>').addClass('num').text(number(row.known_worked_hours,0)));
-      tr.append($('<td>').addClass('num').text(number(row.actual_worked_hours))); tr.append($('<td>').addClass('num').text(number(row.missing_worked_hours,0)));
+      var hasKnownHours = Number(row.known_worked_hours || 0) > 0;
+      tr.append($('<td>').addClass('num').text(number(row.crew_entries,0)));
+      tr.append($('<td>').addClass('num').text(hasKnownHours ? number(row.known_worked_hours,0) : 'ثبت نشده'));
+      tr.append($('<td>').addClass('num').text(hasKnownHours ? number(row.actual_worked_hours) : 'نامشخص'));
+      tr.append($('<td>').addClass('num').text(number(row.missing_worked_hours,0)));
       body.append(tr);
     });
     host.append(table.append(body));
@@ -548,10 +566,14 @@
   function render(response) {
     var data = response.data || {}, summary = data.summary || {};
     renderKpis(summary);
-    horizontalBars('#roleChart', data.people || [], function (row) {
-      var labels = roleText(row.role_keys);
-      return row.person_name + (labels ? ' — ' + labels : '');
-    }, function (row) { return row.actual_worked_hours; }, '#467259', 'ساعت', function (row) { return row.missing_worked_hours; });
+    if (Number(summary.crew_entries || 0) > 0 && Number(summary.known_worked_hours || 0) === 0) {
+      emptySvg($('#roleChart'), 'ساعت واقعی برای این گمانه ثبت نشده است.');
+    } else {
+      horizontalBars('#roleChart', data.people || [], function (row) {
+        var labels = roleText(row.role_keys);
+        return row.person_name + (labels ? ' — ' + labels : '');
+      }, function (row) { return row.actual_worked_hours; }, '#467259', 'ساعت', function (row) { return row.missing_worked_hours; });
+    }
     horizontalBars('#downtimeChart', data.downtime || [], function (row) { return row.stop_cause; }, function (row) { return row.report_count; }, '#dfa936', 'گزارش');
     horizontalBars('#rigChart', data.rigs || [], function (row) { return row.serial_number + (row.display_name ? ' — ' + row.display_name : ''); }, function (row) { return row.drilled_meters; }, '#486f82', 'متر');
     horizontalBars('#boreholeChart', data.boreholes || [], function (row) { return row.borehole_code; }, function (row) { return row.drilled_meters; }, '#b85d2e', 'متر');

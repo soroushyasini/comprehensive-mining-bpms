@@ -21,12 +21,14 @@ async function create(title){
 async function main(){
   for(const role of ['operator','manager'])await post(role,'lookups');
   const lookup=await post('operator','lookups');
-  check(Object.keys(lookup.data.follow_up_stages).length===5 && lookup.workflow_permissions.operator_managed,'five stages and delegated mode exposed');
+  const stageIds=['registered','analysis','document_preparation','awaiting_envelope_opening','awaiting_price_meeting','contract_awarded','bid_rejected','guarantee_returned'];
+  assert.deepEqual(Object.keys(lookup.data.follow_up_stages),stageIds);
+  check(lookup.workflow_permissions.operator_managed,'delegated mode exposed');
   const created=await create('آزمون مرحله مستقل'), id=created.id;
   check(created.data.follow_up_stage==='registered' && created.data.participation_status==='registered','new records ignore a forged stage and start at registered');
   const counts=(await fixture({mode:'counts'})).data;
   let row=await get(id), request;
-  for(const stage of ['analysis','document_preparation','awaiting_envelope_opening','awaiting_price_meeting','registered']){
+  for(const stage of [...stageIds.slice(1),'registered']){
     request={id,follow_up_stage:stage,lock_version:row.lock_version,request_id:requestId()};
     await post('operator','set_follow_up_stage',request);
     const replay=await post('operator','set_follow_up_stage',request);
@@ -35,7 +37,7 @@ async function main(){
     check(row.follow_up_stage===stage && row.participation_status==='registered' && row.workflow_stage===null,'tracking does not decide outcome or create follow-up workflow');
   }
   const after=(await fixture({mode:'counts'})).data;
-  check(after.events-counts.events===5 && after.notifications-counts.notifications===5 && after.commands-counts.commands===5 && after.workflows===counts.workflows,'each stage change creates exactly one event command and notification');
+  check(after.events-counts.events===stageIds.length && after.notifications-counts.notifications===stageIds.length && after.commands-counts.commands===stageIds.length && after.workflows===counts.workflows,'each stage change creates exactly one event command and notification');
   await post('operator','set_follow_up_stage',{...request,follow_up_stage:'analysis'},409);
   await post('operator','set_follow_up_stage',{id,follow_up_stage:'analysis',lock_version:1,request_id:requestId()},409);
   await post('operator','set_follow_up_stage',{id,follow_up_stage:'bad',lock_version:row.lock_version,request_id:requestId()},422);

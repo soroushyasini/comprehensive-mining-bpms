@@ -24,26 +24,30 @@ async function main(){
     await page.locator('#searchInput').fill(String(id));await listAfter(()=>page.locator('#filterButton').click());
     const select=()=>page.locator('[data-stage-id="'+id+'"]'), save=()=>page.locator('[data-stage-save="'+id+'"]');
     check(await select().inputValue()==='registered' && await save().isDisabled(),'new row starts at registered with no pending change');
-    check(await select().locator('option').count()===5,'table exposes exactly five stage choices');
-    await select().selectOption('analysis');
+    const choices=await select().locator('option').allTextContents();
+    assert.deepEqual(choices.slice(5),['تخصیص قرارداد','عدم پذیرش پیشنهاد','استرداد ضمانت‌نامه']);
+    const stageHeader=page.locator('#ledger th.stage-column');
+    check((await select().boundingBox()).width <= 106 && (await stageHeader.boundingBox()).width <= 123,
+      'inline stage picker and its column use about half their former minimum widths');
+    await select().selectOption('contract_awarded');
     check((await api('get',{id})).data.follow_up_stage==='registered','selecting alone does not save an accidental change');
     await listAfter(()=>save().click());
-    check((await api('get',{id})).data.follow_up_stage==='analysis','save changes stage without editing modal');
+    check((await api('get',{id})).data.follow_up_stage==='contract_awarded','save changes stage without editing modal');
     check(await page.locator('#formOverlay.open').count()===0 && await page.locator('#workflowOverlay').isHidden(),'quick save opens no modal');
     check(await select().evaluate(el=>el===document.activeElement),'focus returns to changed row');
     const event=(await api('list_events',{id})).data.find(e=>e.event_type==='stage_changed');
-    check(event.before_data.follow_up_stage==='registered' && event.after_data.follow_up_stage==='analysis','history records both stages');
+    check(event.before_data.follow_up_stage==='registered' && event.after_data.follow_up_stage==='contract_awarded','history records both stages');
     await listAfter(()=>page.locator('#stageFilter').selectOption('document_preparation').then(()=>page.locator('#filterButton').click()));
     check(await select().count()===0,'stage filter excludes the target row in a different stage');
-    await page.locator('#stageFilter').selectOption('analysis');await listAfter(()=>page.locator('#filterButton').click());
-    check(await select().inputValue()==='analysis','stage filter retrieves matching row');
+    await page.locator('#stageFilter').selectOption('contract_awarded');await listAfter(()=>page.locator('#filterButton').click());
+    check(await select().inputValue()==='contract_awarded','stage filter retrieves matching row');
     await page.waitForFunction(()=>!document.getElementById('exportButton').disabled);
     const download=page.waitForEvent('download');await page.locator('#exportButton').click();await download;
     const exported=await page.evaluate(()=>{
       const workbook=window.__fixtureWorkbook, sheet=workbook.Sheets[workbook.SheetNames[0]];
       return Object.values(sheet).filter(cell=>cell && typeof cell==='object').map(cell=>cell.v);
     });
-    check(exported.includes('مرحلهٔ پیگیری') && exported.includes('تحلیل و تصمیم‌گیری'),'Excel includes a distinct stage header and stage values');
+    check(exported.includes('مرحلهٔ پیگیری') && exported.includes('تخصیص قرارداد'),'Excel includes a distinct stage header and stage values');
     const current=(await api('get',{id})).data;
     await api('set_follow_up_stage',{id,follow_up_stage:'document_preparation',lock_version:current.lock_version,request_id:crypto.randomBytes(16).toString('hex')});
     await select().selectOption('awaiting_price_meeting');

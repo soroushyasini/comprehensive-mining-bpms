@@ -10,7 +10,14 @@ if($path==='/panel') {
     echo str_replace('<script>','<script src="/lib/jquery-1.11.js"></script><script>',file_get_contents($root.'/panels/emcore_procurement_notices_panel.html'));exit;
 }
 if($path==='/lib/jquery-1.11.js') {header('Content-Type: application/javascript');readfile(getenv('EMCORE_FIXTURE_JQUERY'));exit;}
-if($path==='/lib/xlsx.full.min_2.js') {header('Content-Type: application/javascript');echo 'window.XLSX={write:function(workbook){window.__fixtureWorkbook=workbook;return new ArrayBuffer(1);}};';exit;}
+if($path==='/lib/xlsx.full.min_2.js') {
+    header('Content-Type: application/javascript');
+    echo 'window.XLSX={write:function(workbook){window.__fixtureWorkbook=workbook;return new ArrayBuffer(1);}};';
+    exit;
+}
+if(preg_match('~^/emcore_assets/(local-backup(?:-sha256)?|procurement-backup)\.js$~',$path)){
+    header('Content-Type: application/javascript');readfile($root.$path);exit;
+}
 session_start();
 putenv('EMCORE_PROCUREMENT_WORKFLOW_OPERATOR_MANAGED=' . (($_SERVER['HTTP_X_EMCORE_FIXTURE_OPERATOR_MANAGED'] ?? '') === '1' ? 'true' : 'false'));
 $role=$_SERVER['HTTP_X_EMCORE_FIXTURE_ACTOR']??'operator';
@@ -31,6 +38,12 @@ if($path==='/__fixture/state') {
         }
         if($mode==='historical_guarantee') {
             $db->prepare("UPDATE emcore_procurement_notices SET secondary_guarantee='سابقهٔ ضمانت' WHERE id=:id")->execute([':id'=>$_POST['id']]);emcore_json(['success'=>true]);
+        }
+        if($mode==='legacy_backup_file') {
+            $db->prepare("INSERT INTO emcore_procurement_files (procurement_id,file_role,record_origin,legacy_reference,uploaded_by_usr_uid)
+                VALUES (:id,'notice_document','legacy_reference','fixture-legacy-file',:actor)")
+                ->execute([':id'=>$_POST['id'],':actor'=>str_repeat('1',32)]);
+            emcore_json(['success'=>true]);
         }
         if($mode==='legacy_stage') {
             $db->prepare("UPDATE emcore_procurement_notices SET follow_up_stage=NULL,participation_status='won',interest_reason='دلیل تاریخی',workflow_history_only=1 WHERE id=:id")->execute([':id'=>$_POST['id']]);emcore_json(['success'=>true]);

@@ -8,6 +8,7 @@ ProcessMaker provides authentication, sessions, Dynaforms, and routed workflows.
 
 - [Contract management and archive import](docs/CONTRACTS_MODULE.md) — contracts, document versions, follow-up, deadlines, archive reconciliation, and deployment.
 - [Mine follow-up history](docs/MINE_HISTORY_MODULE.md) — per-mine categorized records, shared category management, Jalali dates, private attachments, permissions, migration, and deployment.
+- [Module and management-capability guide](docs/MODULES_AND_MANAGEMENT_CAPABILITIES.md) — business purpose, database ownership, stored data, management insights, alarms, and visualization maturity for every module.
 - [Project architecture and onboarding guide](docs/PROJECT_ONBOARDING.md) — business objectives, data model, module workflows, package inventory, setup, maintenance, and related-project history, with source references pinned to the reviewed commits.
 - [Developer and module authoring guide](docs/DEVELOPER_GUIDE.md) — canonical architecture, security, API/panel contracts, and end-to-end module instructions.
 - [Roadmap](docs/ROADMAP.md) — current implementation status and planned phases.

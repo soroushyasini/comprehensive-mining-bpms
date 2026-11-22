@@ -14,7 +14,10 @@ function emcore_procurement_follow_up_stages()
     return ['registered' => 'ثبت اولیه', 'analysis' => 'تحلیل و تصمیم‌گیری',
         'document_preparation' => 'آماده‌سازی اسناد',
         'awaiting_envelope_opening' => 'در انتظار بازگشایی پاکت',
-        'awaiting_price_meeting' => 'در انتظار جلسه قیمت'];
+        'awaiting_price_meeting' => 'در انتظار جلسه قیمت',
+        'contract_awarded' => 'تخصیص قرارداد',
+        'bid_rejected' => 'عدم پذیرش پیشنهاد',
+        'guarantee_returned' => 'استرداد ضمانت‌نامه'];
 }
 
 function emcore_procurement_can_update_stage($record, $role)

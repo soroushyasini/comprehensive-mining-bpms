@@ -9,6 +9,7 @@ $env:EMCORE_DB_DSN='mysql:host=127.0.0.1;port=33379;dbname=emcore_procurement_fi
 $env:EMCORE_DB_USER='root'
 $env:EMCORE_DB_PASSWORD='emcore-isolated-fixture'
 $env:EMCORE_PROCUREMENT_WORKFLOW_ENABLED='true'
+$env:EMCORE_PROCUREMENT_BACKUP_ENABLED='true'
 $env:EMCORE_PROCUREMENT_WORKFLOW_OPERATOR='1'*32
 $env:EMCORE_PROCUREMENT_WORKFLOW_MANAGER='2'*32
 $env:EMCORE_PROCUREMENT_STORAGE_ROOT=Join-Path $env:TEMP 'emcore-procurement-test-storage'
@@ -42,6 +43,8 @@ try {
     if($LASTEXITCODE -ne 0) { throw 'Attachment boundary suite failed.' }
     & node tools/test_procurement_attachment_upload.js
     if($LASTEXITCODE -ne 0) { throw 'Large multi-attachment suite failed.' }
+    & node tools/test_procurement_backup.js
+    if($LASTEXITCODE -ne 0) { throw 'Local backup API suite failed.' }
     & $php @phpFlags tools/test_procurement_workflow_initialization.php
     if($LASTEXITCODE -ne 0) { throw 'Workflow initializer suite failed.' }
     if($env:EMCORE_TEST_NODE_MODULES) {
@@ -51,6 +54,10 @@ try {
         if($LASTEXITCODE -ne 0) { throw 'Panel decision browser suite failed.' }
         & node tools/test_procurement_stages_browser.js
         if($LASTEXITCODE -ne 0) { throw 'Inline stage browser suite failed.' }
+        if(Test-Path (Join-Path $env:EMCORE_TEST_NODE_MODULES 'xlsx/dist/xlsx.full.min.js')) {
+            & node tools/test_procurement_backup_browser.js
+            if($LASTEXITCODE -ne 0) { throw 'Local backup browser suite failed.' }
+        }
     }
 } finally {
     # Stop only the process created by this invocation, never other PHP servers.

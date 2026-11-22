@@ -1,10 +1,9 @@
 <?php
 
 require_once __DIR__ . '/_procurement_workflow_actions.php';
+require_once __DIR__ . '/_procurement_backup.php';
 
-const EMCORE_PROCUREMENT_MODULE = 'procurement_notices';
-
-function emcore_procurement_enum($name, $allowed, $required = true)
+const EMCORE_PROCUREMENT_MODULE = 'procurement_notices';function emcore_procurement_enum($name, $allowed, $required = true)
 {
     $value = emcore_string($name, $required, 40);
     if ($value !== null && !in_array($value, $allowed, true)) {
@@ -425,10 +424,11 @@ function emcore_procurement_distinct_lookup($db, $column, $limit = 200)
     return $stmt->fetchAll(PDO::FETCH_COLUMN);
 }
 
+$backupActions = ['backup_manifest', 'backup_record', 'backup_file'];
 $action = emcore_action(array_merge([
     'lookups', 'list', 'get', 'download_file',
     'create', 'update', 'upload_file', 'delete_file', 'delete', 'set_favorite',
-], emcore_pw_actions()));
+], emcore_pw_actions(), $backupActions));
 $capabilityMap = [
     'lookups' => 'read',
     'list' => 'read',
@@ -444,6 +444,7 @@ $capabilityMap = [
 emcore_require_permission(EMCORE_PROCUREMENT_MODULE, $capabilityMap[$action] ?? 'read');
 $db = emcore_db();
 if (emcore_pw_enabled()) emcore_pw_user_role();
+if (in_array($action, $backupActions, true)) emcore_procurement_backup_dispatch($db, $action);
 if (in_array($action, emcore_pw_actions(), true)) emcore_pw_dispatch($db, $action);
 
 if ($action === 'download_file') {
@@ -478,6 +479,9 @@ if ($action === 'lookups') {
     $lookups['storage_ready'] = emcore_procurement_storage_ready();
     $lookups['max_upload_bytes'] = emcore_procurement_max_upload_bytes();
     $lookups['allowed_extensions'] = emcore_procurement_allowed_extensions();
+    if (emcore_procurement_backup_allowed()) {
+        $lookups['local_backup'] = ['source' => emcore_procurement_backup_source($db)];
+    }
     emcore_json([
         'success' => true,
         'data' => $lookups,

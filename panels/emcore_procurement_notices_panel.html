@@ -82,6 +82,20 @@
     .btn-danger { color: var(--red); background: var(--red-soft); border-color: #e6bcb6; }
     .btn-small { min-height: 32px; padding: 4px 10px; font-size: 12px; }
     .masthead .btn { position: relative; z-index: 1; min-width: 150px; }
+    .masthead-actions, .backup-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    #localBackupButton[hidden], #localBackupDialog [hidden] { display: none; }
+    #localBackupDialog {
+      box-sizing: border-box; inline-size: min(38rem, calc(100vw - 2rem)); max-block-size: calc(100vh - 2rem);
+      padding: 20px; border: 1px solid var(--line); border-radius: var(--radius);
+      background: var(--surface); color: var(--ink); box-shadow: var(--shadow); font: inherit;
+    }
+    #localBackupDialog::backdrop { background: var(--ink); opacity: .45; }
+    #localBackupDialog h2 { margin-block: 0 .75rem; font-size: 18px; }
+    #localBackupDialog p { margin-block: .5rem; overflow-wrap: anywhere; }
+    #localBackupDialog progress { display: block; inline-size: 100%; accent-color: var(--green); }
+    #localBackupDialog button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+    #localBackupDialog [data-backup="issues"]:empty { display: none; }
+    .backup-actions { margin-block-start: 14px; }
     .summary-grid {
       display: grid;
       grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -374,10 +388,14 @@
       .overlay { padding: 8px; }
     }
     .record-tabs { display:flex; flex-wrap:wrap; gap:8px; margin-block:14px; }
-    .stage-editor { display:grid; gap:6px; min-inline-size:210px; }
-    .stage-editor select { inline-size:100%; font:inherit; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:var(--radius); }
+    .stage-column { inline-size:117px; }
+    th.stage-column .sort-button, td.stage-column { padding-inline:6px; }
+    th.stage-column .sort-button { gap:4px; }
+    .stage-editor { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; inline-size:105px; }
+    .stage-editor select { inline-size:100%; padding-inline:6px 22px; text-overflow:ellipsis; font:inherit; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:var(--radius); }
+    .stage-editor .select-chevron { inline-size:14px; inset-inline-end:5px; }
     .stage-editor select:focus-visible { outline:2px solid var(--green); outline-offset:2px; }
-    .stage-feedback { white-space:normal; color:var(--ink-soft); max-inline-size:230px; }
+    .stage-feedback { white-space:normal; overflow-wrap:anywhere; color:var(--ink-soft); }
     @supports (-webkit-touch-callout: none) { .stage-editor select { font-size:16px; } }
     .record-tab { font:inherit; background:var(--surface); color:var(--ink-soft); border:1px solid var(--line); border-radius:var(--radius); padding:10px 16px; cursor:pointer; }
     .record-tab[aria-selected="true"] { background:var(--green-soft); color:var(--green-dark); border-color:var(--green); }
@@ -419,7 +437,10 @@
       <h1>مناقصات و مزایدات</h1>
       <p class="subtitle">ثبت، پیگیری مهلت‌ها، وضعیت شرکت و اسناد هر فراخوان</p>
     </div>
-    <button type="button" class="btn btn-primary" id="addButton" hidden>+ ثبت فراخوان جدید</button>
+    <div class="masthead-actions">
+      <button type="button" class="btn btn-light" id="localBackupButton" aria-haspopup="dialog" aria-controls="localBackupDialog" hidden>پشتیبان‌گیری محلی</button>
+      <button type="button" class="btn btn-primary" id="addButton" hidden>+ ثبت فراخوان جدید</button>
+    </div>
   </header>
   <section class="workflow-tools" id="workflowTools" aria-label="نمای پیگیری فراخوان‌ها" hidden>
     <div class="field"><label for="workflowQueue">نمای پیگیری</label><select id="workflowQueue"><option value="">همهٔ فراخوان‌های مجاز</option><option value="pending_review">در انتظار بررسی اولیه</option><option value="follow_up">نیازمند پیگیری</option><option value="result_review">نتیجه‌های منتظر تأیید</option><option value="new_events">پیگیری‌های مشاهده‌نشده</option><option value="history">سوابق</option></select></div>
@@ -543,6 +564,26 @@
     </div>
   </section>
 </div>
+<dialog id="localBackupDialog" dir="rtl" aria-labelledby="localBackupTitle">
+  <h2 id="localBackupTitle">پشتیبان‌گیری محلی</h2>
+  <p>پوشهٔ مقصد · <bdi data-backup="folder">هنوز انتخاب نشده است</bdi></p>
+  <p>آخرین پشتیبان کامل · <span data-backup="last">هنوز ثبت نشده است</span></p>
+  <p>همهٔ فراخوان‌های قابل‌دسترسی این حساب در پوشهٔ انتخابی ذخیره می‌شوند.</p>
+  <progress data-backup="progress" max="1" value="0" aria-label="پیشرفت بررسی فراخوان‌ها"></progress>
+  <p data-backup="counts"></p>
+  <div data-backup="transfer" hidden>
+    <p data-backup="filename"></p>
+    <progress data-backup="bytes" max="1" value="0" aria-label="پیشرفت دریافت پیوست جاری"></progress>
+  </div>
+  <p data-backup="status" role="status" aria-live="polite"></p>
+  <ul data-backup="issues"></ul>
+  <div class="backup-actions">
+    <button type="button" class="btn btn-primary" data-backup="start">شروع پشتیبان‌گیری</button>
+    <button type="button" class="btn btn-light" data-backup="choose">انتخاب پوشه</button>
+    <button type="button" class="btn btn-light" data-backup="stop" hidden>توقف</button>
+    <button type="button" class="btn btn-light" data-backup="close">بستن</button>
+  </div>
+</dialog>
 <script>
 (function ($) {
   'use strict';
@@ -585,7 +626,8 @@
     noticeType: { tender: 'مناقصه', auction: 'مزایده', unknown: 'نامشخص' },
     deadline: { open: 'دارای فرصت', urgent: 'نیازمند اقدام', expired: 'مهلت گذشته', no_deadline: 'بدون مهلت' },
     status: { registered: 'ثبت اولیه', interested: 'علاقه‌مند', documents_submitted: 'ارسال مدارک', won: 'برنده', lost: 'شکست', unknown: 'نامشخص', not_interested:'عدم علاقه‌مندی', withdrawn:'توقف پیگیری' },
-    followUpStage: { registered:'ثبت اولیه', analysis:'تحلیل و تصمیم‌گیری', document_preparation:'آماده‌سازی اسناد', awaiting_envelope_opening:'در انتظار بازگشایی پاکت', awaiting_price_meeting:'در انتظار جلسه قیمت' },
+    followUpStage: { registered:'ثبت اولیه', analysis:'تحلیل و تصمیم‌گیری', document_preparation:'آماده‌سازی اسناد', awaiting_envelope_opening:'در انتظار بازگشایی پاکت', awaiting_price_meeting:'در انتظار جلسه قیمت',
+      contract_awarded:'تخصیص قرارداد', bid_rejected:'عدم پذیرش پیشنهاد', guarantee_returned:'استرداد ضمانت‌نامه' },
     fileRole: { notice_document: 'مدارک فراخوان', final_submission: 'فایل ارسال نهایی' },
     method: { physical: 'فیزیکی', online: 'آنلاین', other: 'سایر' }
   };
@@ -961,6 +1003,7 @@
       applyLookups();
       $('#addButton').prop('hidden', Number(permissions.can_create) !== 1 || (workflowPermissions.enabled && !workflowPermissions.can_create));
       $('#workflowTools').prop('hidden', !workflowPermissions.enabled);
+      setupLocalBackup(lookups.local_backup);
       if (workflowPermissions.enabled) {
         $.each(['#statusFilter','#participationStatus'],function(_,id){ $.each(['not_interested','withdrawn'],function(_,status){ $(id).append($('<option>').val(status).text(labels.status[status])); }); });
         $('#workflowQueue').val(workflowPermissions.role === 'manager' ? 'pending_review' : '');
@@ -1079,11 +1122,12 @@
     var host=$('<div>').addClass('stage-editor'), select=$('<select>').attr({'data-stage-id':row.id,'aria-label':'مرحلهٔ پیگیری فراخوان '+toPersianDigits(row.id)});
     if(!current)select.append($('<option>').val('').prop('disabled',true).text('تعیین‌نشده (سابقه)'));
     $.each(labels.followUpStage,function(value,label){select.append($('<option>').val(value).text(label));});select.val(current);
+    select.attr('title', select.find('option:selected').text());
     var wrap=$('<div>').addClass('select-wrap').append(select).append($('<svg class="select-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>'));
     var feedback=$('<small>').addClass('stage-feedback').attr({role:'status','aria-live':'polite'});
     var save=$('<button>').attr({type:'button','data-stage-save':row.id}).addClass('btn btn-light btn-small').text('ثبت مرحله').prop('disabled',true);
     var request='', lastValue='';
-    select.on('change',function(){save.prop('disabled',!select.val() || select.val()===current);feedback.empty();});
+    select.on('change',function(){select.attr('title',select.find('option:selected').text());save.prop('disabled',!select.val() || select.val()===current);feedback.empty();});
     save.on('click',function(){
       var value=select.val();if(!value || value===current)return;
       if(!request || value!==lastValue){request=workflowRequestId();lastValue=value;}
@@ -1115,7 +1159,7 @@
     head.append(sortableHeader('تاریخ ثبت', 'registered_on', 'desc'));
     head.append(sortableHeader('مهلت پاسخ', 'response_deadline', 'asc'));
     head.append(sortableHeader('فرصت', 'days_left', 'asc'));
-    head.append(sortableHeader('مرحلهٔ پیگیری', 'follow_up_stage', 'asc'));
+    head.append(sortableHeader('مرحلهٔ پیگیری', 'follow_up_stage', 'asc').addClass('stage-column'));
     head.append(sortableHeader('وضعیت / نتیجه', 'participation_status', 'asc'));
     head.append(sortableHeader('فایل', 'file_count', 'desc'));
     head.append($('<th>').attr('scope', 'col').text('عملیات'));
@@ -1141,7 +1185,7 @@
       tr.append($('<td>').text(row.registered_on_fa ? toPersianDigits(row.registered_on_fa) : '—'));
       tr.append($('<td>').text(row.response_deadline_fa ? toPersianDigits(row.response_deadline_fa) : '—'));
       tr.append($('<td>').append($('<span>').addClass('badge badge-' + row.deadline_state).text(deadlineLabel(row))));
-      tr.append($('<td>').append(stageEditor(row)));
+      tr.append($('<td>').addClass('stage-column').append(stageEditor(row)));
       tr.append($('<td>').append($('<span>').addClass('badge badge-' + String(row.participation_status).replace(/_/g, '-')).text(labels.status[row.participation_status] || row.participation_status)));
       tr.append($('<td>').text(faNumber(row.file_count || 0)));
       var actions = $('<div>').addClass('row-actions');
@@ -1199,11 +1243,8 @@
 
   function excelWriteFile(xlsx, workbook, filename) {
     if (xlsx && typeof xlsx.write === 'function') {
-      var binary = xlsx.write(workbook, { bookType: 'xlsx', type: 'binary' });
-      var buffer = new ArrayBuffer(binary.length);
-      var bytes = new Uint8Array(buffer);
-      for (var index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index) & 255;
-      var blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      var bytes = excelWorkbookBytes(xlsx, workbook);
+      var blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
       var urlApi = window.URL || window.webkitURL;
       if (!urlApi || typeof urlApi.createObjectURL !== 'function') throw new Error('مرورگر امکان دانلود فایل اکسل را فراهم نمی‌کند.');
       var url = urlApi.createObjectURL(blob);
@@ -1218,6 +1259,55 @@
     }
     if (xlsx && typeof xlsx.writeFile === 'function') return xlsx.writeFile(workbook, filename);
     throw new Error('کتابخانه اکسل امکان نوشتن فایل را فراهم نمی‌کند.');
+  }
+
+  function excelWorkbookBytes(xlsx, workbook) {
+    var binary = xlsx.write(workbook, { bookType: 'xlsx', type: 'binary' });
+    if (typeof binary !== 'string') return new Uint8Array(binary);
+    var bytes = new Uint8Array(binary.length);
+    for (var index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index) & 255;
+    return bytes;
+  }
+
+  function setupLocalBackup(config) {
+    var trigger = document.getElementById('localBackupButton');
+    trigger.hidden = !config;
+    if (!config) { trigger.onclick = null; return; }
+    trigger.disabled = true;
+    import('/emcore_assets/procurement-backup.js?v=1').then(function (backup) {
+      backup.mountProcurementBackup({
+        trigger: trigger, dialog: document.getElementById('localBackupDialog'), apiUrl: API,
+        csrfToken: function () { return csrfToken; }, source: config.source,
+        format: {
+          time: function (value) { return value ? workflowTime(value) : ''; },
+          noticeRows: excelRows,
+          result: function (value) { return labels.status[value] || ''; },
+          stage: function (value) { return ({ activation: 'تأیید انتخاب', follow_up: 'در حال پیگیری', result_review: 'بررسی نتیجه',
+            completed: 'پایان‌یافته', stopped: 'متوقف‌شده' })[value] || ''; },
+          eventType: workflowEventType,
+          role: workflowEventRole,
+          eventDetails: workflowEventDetails,
+          workbookReady: function () { return Boolean(window.XLSX && typeof window.XLSX.write === 'function'); },
+          makeWorkbook: function (entries) {
+            var workbook = { SheetNames: [], Sheets: {}, Workbook: { Views: [{ RTL: true }] } };
+            entries.forEach(function (entry) {
+              var name = entry[0], rows = entry[1];
+              var sheet = excelArrayToSheet(window.XLSX, rows);
+              sheet['!cols'] = rows[0].map(function (label) {
+                var wider = ['شرح', 'شرح رویداد', 'مسیر نسبت به اکسل', 'جزئیات', 'نام اصلی', 'مقدار'].indexOf(label) >= 0;
+                return { wch: wider ? 52 : 25 };
+              });
+              sheet['!autofilter'] = { ref: sheet['!ref'] };
+              workbook.SheetNames.push(name);
+              workbook.Sheets[name] = sheet;
+            });
+            return excelWorkbookBytes(window.XLSX, workbook);
+          }
+        }
+      });
+    }).catch(function () {
+      trigger.onclick = function () { showNotice('فایل‌های پشتیبان‌گیری بارگذاری نشدند. صفحه را دوباره باز کنید.', 'error'); };
+    }).then(function () { trigger.disabled = false; });
   }
 
   function updateExportButton() {
@@ -1562,10 +1652,10 @@
   }
 
   function workflowTime(value) {
-    var parts=String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}:\d{2}:\d{2})/);
+    var parts=String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2}:\d{2}))?/);
     if (!parts) return '—';
     var jalali=jalaali.toJalaali(Number(parts[1]),Number(parts[2]),Number(parts[3]));
-    return formatJalali(jalali.jy,jalali.jm,jalali.jd)+' · '+toPersianDigits(parts[4]);
+    return formatJalali(jalali.jy,jalali.jm,jalali.jd)+(parts[4] ? ' · '+toPersianDigits(parts[4]) : '');
   }
 
   function workflowButton(text,handler) { return $('<button>').attr('type','button').addClass('btn btn-light btn-small').text(text).on('click',handler); }
@@ -1624,25 +1714,40 @@
     }).fail(function(xhr){if(generation===workflowGeneration){$('#workflowContent').attr('aria-busy','false').empty();workflowError(xhr);}});
   }
   function renderWorkflowEvent(event) {
-    var types={registered:'ثبت اولیه',activate:'تأیید علاقه‌مندی',not_interested:'عدم علاقه‌مندی',record_submission:'ارسال مدارک',propose_result:'پیشنهاد نتیجه',approve_result:'تأیید نهایی',return_follow_up:'بازگشت به پیگیری',request_stop:'توقف پیگیری',record_result:'ثبت نتیجه توسط اپراتور',stage_changed:'تغییر مرحلهٔ پیگیری',note:'یادداشت',correction:'اصلاحیه',record_updated:'تغییر مشخصات',file_uploaded:'افزودن مدرک',file_deleted:'حذف مدرک از فهرست فعال'};
-    var roles={operator:'اپراتور',manager:'مدیر',system:'سامانه'};
     var tr=$('<tr>');
-    tr.append($('<td>').append($('<span>').addClass('workflow-event-heading').attr('data-event-id',event.id).text((event.author_name || roles[event.actor_role] || 'کاربر')+' · '+(roles[event.actor_role] || ''))).append($('<small>').text(workflowTime(event.created_at))));
-    var message=$('<td>').append($('<strong>').text(types[event.event_type] || 'رویداد')).append($('<p>').addClass('workflow-message').text(event.body));
-    if(event.event_type==='propose_result' && event.after_data && event.after_data.pending_result)message.append($('<small>').text('نتیجهٔ پیشنهادی: '+labels.status[event.after_data.pending_result]));
-    if(['approve_result','record_result'].indexOf(event.event_type)>=0 && event.after_data)message.append($('<small>').text('نتیجهٔ نهایی: '+(labels.status[event.after_data.participation_status] || 'نامشخص')));
-    if(event.event_type==='stage_changed' && event.after_data)message.append($('<small>').text('مرحله از '+(labels.followUpStage[(event.before_data || {}).follow_up_stage] || 'تعیین‌نشده')+' به '+labels.followUpStage[event.after_data.follow_up_stage]));
-    if(event.after_data && event.after_data.operator_managed)message.append($('<small>').text('ثبت با اختیار موقت اپراتور؛ تأیید مدیر محسوب نمی‌شود.'));
-    if(event.before_data && event.after_data && event.after_data.participation_status && event.before_data.participation_status!==event.after_data.participation_status)message.append($('<small>').text('تغییر وضعیت از '+(labels.status[event.before_data.participation_status] || 'نامشخص')+' به '+labels.status[event.after_data.participation_status]));
-    if(event.corrects_event_id)message.append($('<small>').text('اصلاحیهٔ رویداد '+faNumber(event.corrects_event_id)));
-    var fieldLabels={title:'عنوان',notice_type:'نوع',source_name:'منبع',supplier_name:'تأمین‌کننده',quantity_text:'تناژ',reference_number:'شماره',amount_text:'مبلغ تضمین',estimated_amount:'مبلغ برآوردشده',currency:'واحد پول',contracting_authority:'دستگاه اجرایی',submission_method:'نحوهٔ شرکت',delivery_term:'تحویل بار',primary_guarantee:'ضمانت‌نامه',registered_on_fa:'تاریخ ثبت',registered_on_en:'تاریخ ثبت',documents_deadline_fa:'مهلت اسناد',documents_deadline_en:'مهلت اسناد',response_deadline_fa:'مهلت پاسخ',response_deadline_en:'مهلت پاسخ',alert_lead_days:'هشدار',responsible_unit:'واحد مربوطه',category_name:'گروه',subcategory_name:'زیرگروه',product_name:'کالا',drilling_area:'محدودهٔ حفاری',is_extended:'تمدید'};
-    if(event.after_data && event.after_data.changed_fields) message.append($('<small>').text('فیلدهای تغییرکرده: '+event.after_data.changed_fields.map(function(field){return fieldLabels[field] || 'مشخصات';}).filter(function(value,index,array){return array.indexOf(value)===index;}).join('، ')));
+    var role = workflowEventRole(event);
+    tr.append($('<td>').append($('<span>').addClass('workflow-event-heading').attr('data-event-id',event.id).text((event.author_name || role || 'کاربر')+' · '+role)).append($('<small>').text(workflowTime(event.created_at))));
+    var message=$('<td>').append($('<strong>').text(workflowEventType(event))).append($('<p>').addClass('workflow-message').text(event.body));
+    workflowEventDetails(event).forEach(function (detail) { message.append($('<small>').text(detail)); });
     var files=$('<td>');$.each(event.files || [],function(_,file){files.append(workflowButton(file.original_filename,function(){downloadFile(file.id);}));});if(!event.files.length)files.text('بدون پیوست');
     var readers=$('<td>').addClass('workflow-readers');
     $.each(event.readers || [],function(_,reader){readers.append($('<p>').text((reader.user_name || 'کاربر')+' — نخستین مشاهده: '+workflowTime(reader.first_seen_at)+'؛ آخرین مشاهده: '+workflowTime(reader.last_seen_at)));});
     if(!event.readers.length)readers.append($('<span>').addClass('workflow-unseen').text('هنوز مشاهده‌ای ثبت نشده است.'));
     if(event.actor_role===workflowPermissions.role)message.append(workflowButton('ثبت اصلاحیه',function(){ $('#workflowCorrects').val(event.id);$('#workflowBodyText').trigger('focus');$('#workflowCorrectionLabel').text('اصلاحیهٔ رویداد '+faNumber(event.id)); }));
     return tr.append(message,files,readers);
+  }
+  function workflowEventType(event) {
+    var types={registered:'ثبت اولیه',activate:'تأیید علاقه‌مندی',not_interested:'عدم علاقه‌مندی',record_submission:'ارسال مدارک',propose_result:'پیشنهاد نتیجه',approve_result:'تأیید نهایی',return_follow_up:'بازگشت به پیگیری',request_stop:'توقف پیگیری',record_result:'ثبت نتیجه توسط اپراتور',stage_changed:'تغییر مرحلهٔ پیگیری',note:'یادداشت',correction:'اصلاحیه',record_updated:'تغییر مشخصات',file_uploaded:'افزودن مدرک',file_deleted:'حذف مدرک از فهرست فعال'};
+    return types[event.event_type] || 'رویداد';
+  }
+  function workflowEventRole(event) {
+    return ({operator:'اپراتور',manager:'مدیر',system:'سامانه'})[event.actor_role] || '';
+  }
+  function workflowEventDetails(event) {
+    var details = [], before = event.before_data || {}, after = event.after_data || {};
+    if (event.event_type === 'propose_result' && after.pending_result) details.push('نتیجهٔ پیشنهادی: ' + labels.status[after.pending_result]);
+    if (['approve_result','record_result'].indexOf(event.event_type) >= 0 && after.participation_status) details.push('نتیجهٔ نهایی: ' + (labels.status[after.participation_status] || 'نامشخص'));
+    if (event.event_type === 'stage_changed') details.push('مرحله از ' + (labels.followUpStage[before.follow_up_stage] || 'تعیین‌نشده') + ' به ' + (labels.followUpStage[after.follow_up_stage] || 'تعیین‌نشده'));
+    if (after.operator_managed) details.push('ثبت با اختیار موقت اپراتور. این اقدام تأیید مدیر محسوب نمی‌شود.');
+    if (after.participation_status && before.participation_status && before.participation_status !== after.participation_status) {
+      details.push('تغییر وضعیت از ' + (labels.status[before.participation_status] || 'نامشخص') + ' به ' + labels.status[after.participation_status]);
+    }
+    if (event.corrects_event_id) details.push('اصلاحیهٔ رویداد ' + faNumber(event.corrects_event_id));
+    var fieldLabels={title:'عنوان',notice_type:'نوع',source_name:'منبع',supplier_name:'تأمین‌کننده',quantity_text:'تناژ',reference_number:'شماره',amount_text:'مبلغ تضمین',estimated_amount:'مبلغ برآوردشده',currency:'واحد پول',contracting_authority:'دستگاه اجرایی',submission_method:'نحوهٔ شرکت',delivery_term:'تحویل بار',primary_guarantee:'ضمانت‌نامه',registered_on_fa:'تاریخ ثبت',registered_on_en:'تاریخ ثبت',documents_deadline_fa:'مهلت اسناد',documents_deadline_en:'مهلت اسناد',response_deadline_fa:'مهلت پاسخ',response_deadline_en:'مهلت پاسخ',alert_lead_days:'هشدار',responsible_unit:'واحد مربوطه',category_name:'گروه',subcategory_name:'زیرگروه',product_name:'کالا',drilling_area:'محدودهٔ حفاری',is_extended:'تمدید'};
+    if (Array.isArray(after.changed_fields)) {
+      details.push('فیلدهای تغییرکرده: ' + after.changed_fields.map(function (field) { return fieldLabels[field] || 'مشخصات'; }).filter(function (value, index, array) { return array.indexOf(value) === index; }).join('، '));
+    }
+    return details;
   }
   function appendWorkflowPublisher(host) {
     var form=$('<div>').addClass('workflow-publish');

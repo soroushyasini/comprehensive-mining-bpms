@@ -138,6 +138,14 @@ requireText(analyticsPanel, 'تمام شاخص‌های این تب برای ک�
 requireText(analyticsPanel, 'function overviewFilters()', 'overview does not have a dedicated borehole-only request scope');
 requireText(analyticsPanel, "mine_id: $('#progressMine').val(), borehole_id: $('#progressBorehole').val()", 'overview is not driven by the shared project and borehole selectors');
 requireText(analyticsPanel, 'loadOverviewForSelection()', 'overview charts and progression are not refreshed from one selection flow');
+requireText(analyticsPanel, '[hidden] { display: none !important; }', 'hidden dashboard states can still consume layout space');
+requireText(analyticsPanel, '.chart-scroll-auto { min-height: 0; }', 'compact horizontal charts still reserve a fixed empty area');
+requireText(analyticsPanel, "svg.css('height', height + 'px')", 'horizontal chart height is not synchronized with its rendered rows');
+requireText(analyticsPanel, 'همه ساعت‌ها ثبت‌نشده', 'worked-hours KPI does not explain an all-unknown data set');
+requireText(analyticsPanel, 'ساعت واقعی برای این گمانه ثبت نشده است', 'person chart does not handle all-unknown worked hours honestly');
+requireText(analyticsPanel, "var left = 86, right = 74", 'progression chart does not reserve readable axis and endpoint margins');
+requireText(analyticsPanel, 'x2: width - right', 'progression grid does not respect the right plot margin');
+requireText(analyticsPanel, "x: left - 11, y: y + 4, 'text-anchor': 'end', fill: '#68736e', 'font-size': 11", 'progression axes remain too small to read');
 ['qMine', 'qBorehole', 'qRig', 'qShift', 'qFrom', 'qTo', 'applyBtn', 'resetBtn'].forEach((id) => {
   if (analyticsPanel.includes(`id="${id}"`)) failures.push(`overview still renders obsolete filter control: ${id}`);
   if (analyticsPanel.includes(`#${id}`)) failures.push(`overview script still references obsolete filter control: ${id}`);
@@ -151,6 +159,7 @@ requireText(docs, 'ماتریس حضور و کارکرد نفرات', 'analytics
 requireText(docs, 'متراژ حفاری در شیفت‌های حضور', 'analytics documentation lacks attendance-production semantics');
 requireText(docs, 'نمودار پیشرفت گمانه', 'analytics documentation lacks the full-lifecycle progression contract');
 requireText(docs, 'all_non_deleted_reports_for_selected_borehole', 'analytics documentation does not state progression date-range semantics');
+requireText(docs, 'صفر ساعت واقعی نیست', 'analytics documentation does not explain the all-unknown worked-hours display');
 
 if (failures.length) {
   console.error('Drilling analytics release checks failed:');

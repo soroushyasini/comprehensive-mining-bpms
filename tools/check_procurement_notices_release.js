@@ -233,9 +233,9 @@ const excelLibraryReady = panelFunction(panel, 'excelLibraryReady');
 const excelArrayToSheet = panelFunction(panel, 'excelArrayToSheet', { excelCellAddress });
 const writerState = { appended: false, removed: false, clicked: false, revoked: false, filename: '' };
 const writerLink = { click: () => { writerState.clicked = true; }, href: '', download: '' };
+const excelWorkbookBytes = panelFunction(panel, 'excelWorkbookBytes', { Uint8Array });
 const excelWriteFile = panelFunction(panel, 'excelWriteFile', {
-  ArrayBuffer,
-  Uint8Array,
+  excelWorkbookBytes,
   Blob: function FakeBlob(parts, options) { this.parts = parts; this.options = options; },
   document: {
     createElement: () => writerLink,

@@ -26,4 +26,6 @@ return [
     'procurement_workflow_operator_managed' => false,
     'procurement_workflow_operator' => '',
     'procurement_workflow_manager' => '',
+    // Allow the configured operator to save a local copy of their visible notices.
+    'procurement_backup_enabled' => false,
 ];
