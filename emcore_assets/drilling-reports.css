@@ -1,0 +1,103 @@
+.emcore-drilling-reports {
+    --dr-ink: #303432;
+    --dr-muted: #62685f;
+    --dr-line: #dfe4d9;
+    --dr-control: #777f70;
+    --dr-bg: #f6f7f3;
+    --dr-focus: #30541c;
+    --dr-positive: #eaf4d8;
+    --dr-danger: #8e2924;
+    --dr-error-bg: #fbedeb;
+    padding: clamp(8px, 2vw, 24px);
+    color: var(--dr-ink);
+    background: var(--dr-bg);
+    font: 16px/1.75 EmcoreVazirmatn, Tahoma, sans-serif;
+    border: 1px solid var(--dr-line);
+    border-radius: 12px;
+    min-width: 0;
+}
+.emcore-drilling-reports .shell { container-type: inline-size; min-width: 0; }
+.emcore-drilling-reports .masthead, .emcore-drilling-reports .toolbar,
+.emcore-drilling-reports .toolbar-actions, .emcore-drilling-reports .pager,
+.emcore-drilling-reports .emcore-modal-head, .emcore-drilling-reports .emcore-modal-foot {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
+}
+.emcore-drilling-reports .masthead { justify-content: space-between; padding: 12px 20px; color: #fff; background: #4e4e50; border-inline-start: 6px solid #97c93d; border-radius: 12px; }
+.emcore-drilling-reports .masthead h1 { color: inherit; font-size: clamp(21px, 3vw, 28px); }
+.emcore-drilling-reports .content { margin-block-start: 16px; background: #fff; border: 1px solid var(--dr-line); border-radius: 12px; min-width: 0; }
+.emcore-drilling-reports .filters, .emcore-drilling-reports .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.emcore-drilling-reports .filters { padding: 16px 20px 8px; }
+.emcore-drilling-reports .field { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.emcore-drilling-reports .field label { margin: 0; font-size: 14px; }
+.emcore-drilling-reports .span-2 { grid-column: span 2; }
+.emcore-drilling-reports .span-4 { grid-column: 1 / -1; }
+.emcore-drilling-reports .toolbar { padding: 8px 20px 12px; justify-content: space-between; }
+.emcore-drilling-reports #resultLabel, .emcore-drilling-reports .muted { color: var(--dr-muted); font-size: 14px; }
+.emcore-drilling-reports :is(input:not([type=checkbox]):not([type=hidden]), select, textarea, button) { min-height: 44px; border-radius: 8px; border: 1px solid var(--dr-control); }
+.emcore-drilling-reports textarea { min-height: 72px; }
+.emcore-drilling-reports :is(input, select, textarea):disabled { background: var(--dr-bg); color: var(--dr-ink); opacity: 1; }
+.emcore-drilling-reports :focus-visible { outline: 2px solid var(--dr-focus); outline-offset: 3px; }
+.emcore-drilling-reports .masthead :focus-visible { outline-color: #fff; }
+.emcore-drilling-reports .btn { color: var(--dr-focus); background: #fff; padding: 6px 12px; font-weight: 600; white-space: nowrap; }
+.emcore-drilling-reports .btn-primary { color: #263313; background: #97c93d; border-color: var(--dr-focus); }
+.emcore-drilling-reports .btn-danger { color: var(--dr-danger); border-color: var(--dr-danger); }
+.emcore-drilling-reports .btn:hover:not(:disabled) { background: var(--dr-positive); }
+.emcore-drilling-reports .btn-danger:hover:not(:disabled) { background: var(--dr-error-bg); }
+.emcore-drilling-reports .btn-small { padding-inline: 8px; font-size: 14px; }
+.emcore-drilling-reports .table-wrap { overflow-x: auto; border-block: 1px solid var(--dr-line); }
+.emcore-drilling-reports .emcore-report-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.emcore-drilling-reports .emcore-report-table :is(th, td) { text-align: start; padding: 8px 10px; border-block-end: 1px solid var(--dr-line); overflow-wrap: anywhere; }
+.emcore-drilling-reports .emcore-report-table th { color: var(--dr-muted); background: var(--dr-bg); }
+.emcore-drilling-reports .emcore-report-table td.number { direction: ltr; text-align: right; font-variant-numeric: tabular-nums; }
+.emcore-drilling-reports .emcore-report-table tr:last-child td { border-block-end: 0; }
+.emcore-drilling-reports .emcore-report-table tbody tr:hover { background: #f8faf5; }
+.emcore-drilling-reports .row-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.emcore-drilling-reports .compact-meta { display: none; font-weight: 400; }
+.emcore-drilling-reports .report-key { color: var(--dr-focus); font-weight: 700; }
+.emcore-drilling-reports .empty { padding: 24px 16px; color: var(--dr-muted); text-align: center; }
+.emcore-drilling-reports .badge { display: inline-block; font-size: 13px; font-weight: 600; border-radius: 6px; padding: 2px 8px; }
+.emcore-drilling-reports .badge-drilling, .emcore-drilling-reports .calculated { color: var(--dr-focus); background: var(--dr-positive); }
+.emcore-drilling-reports .badge-partial { color: #76510c; background: #fff2d9; }
+.emcore-drilling-reports .badge-none, .emcore-drilling-reports .notice, .emcore-drilling-reports .emcore-modal-error { color: var(--dr-danger); background: var(--dr-error-bg); }
+.emcore-drilling-reports .notice { margin-block-start: 12px; }
+.emcore-drilling-reports .notice, .emcore-drilling-reports .emcore-modal-error { display: none; border-radius: 8px; padding: 8px 12px; overflow-wrap: anywhere; }
+.emcore-drilling-reports .pager { padding: 8px 16px; justify-content: center; font-size: 14px; }
+.emcore-drilling-reports .page-size-control { display: flex; gap: 6px; align-items: center; margin: 0; }
+.emcore-drilling-reports .page-size-control select { width: auto; }
+.emcore-drilling-reports .emcore-modal-overlay { padding: 0; width: min(1100px, calc(100% - 16px)); max-height: calc(100% - 16px); color: var(--dr-ink); border: 1px solid var(--dr-line); border-radius: 12px; overflow: hidden; }
+.emcore-drilling-reports .emcore-modal-overlay::backdrop { background: #20241c80; }
+.emcore-drilling-reports .emcore-modal-card { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; max-height: calc(100dvh - 18px); }
+.emcore-drilling-reports .emcore-modal-head, .emcore-drilling-reports .emcore-modal-foot { background: #fff; padding: 8px clamp(12px, 3vw, 24px); }
+.emcore-drilling-reports .emcore-modal-head { justify-content: space-between; border-block-end: 1px solid var(--dr-line); }
+.emcore-drilling-reports .emcore-modal-foot { justify-content: end; border-block-start: 1px solid var(--dr-line); }
+.emcore-drilling-reports .emcore-modal-body { background: var(--dr-bg); padding: 12px clamp(12px, 3vw, 24px); overflow: auto; overscroll-behavior: contain; scroll-padding: 12px; }
+.emcore-drilling-reports .section { background: #fff; border: 1px solid var(--dr-line); border-radius: 12px; margin-block-end: 12px; padding: 12px; }
+.emcore-drilling-reports .section h3 { margin-block-end: 8px; font-size: 18px; }
+.emcore-drilling-reports .calculated { padding: 8px 12px; min-height: 44px; border-radius: 8px; text-align: center; }
+.emcore-drilling-reports .checklist, .emcore-drilling-reports .report-images { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 8px; }
+.emcore-drilling-reports .check-item { display: flex; align-items: center; min-height: 44px; gap: 8px; padding: 6px 8px; margin: 0; background: var(--dr-bg); border-radius: 8px; font-size: 14px; }
+.emcore-drilling-reports .crew-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 115px), 1fr)); gap: 8px; align-items: end; padding: 8px; background: var(--dr-bg); border-radius: 8px; margin-block-end: 8px; }
+.emcore-drilling-reports .crew-row label { font-size: 14px; }
+.emcore-drilling-reports .crew-hours-wrap small { color: var(--dr-muted); }
+.emcore-drilling-reports .dr-picker { position: relative; }
+.emcore-drilling-reports .dr-options { position: absolute; z-index: 2; inset-inline: 0; inset-block-start: calc(100% + 4px); background: #fff; border: 1px solid var(--dr-control); border-radius: 8px; overflow: auto; max-height: min(35vh, 220px); box-shadow: 0 8px 20px #20241c24; }
+.emcore-drilling-reports .dr-options [role=option], .emcore-drilling-reports .dr-options div { padding: 8px 12px; overflow-wrap: anywhere; }
+.emcore-drilling-reports .dr-options [role=option] { min-height: 44px; cursor: pointer; }
+.emcore-drilling-reports .dr-options [aria-selected=true], .emcore-drilling-reports .dr-options [role=option]:hover { background: var(--dr-positive); }
+.emcore-drilling-reports [aria-invalid=true] { outline: 2px solid var(--dr-danger); }
+.emcore-drilling-reports .report-images { margin-block-start: 8px; }
+.emcore-drilling-reports .report-image { border: 1px solid var(--dr-line); border-radius: 8px; padding: 8px; overflow-wrap: anywhere; }
+.emcore-drilling-reports .report-image img { display: block; width: 100%; max-height: 300px; object-fit: contain; margin-block: 8px; background: var(--dr-bg); border-radius: 6px; }
+.emcore-drilling-reports .report-image .toolbar-actions { margin-block-start: 8px; }
+@container (max-width: 850px) {
+    .emcore-drilling-reports .filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .emcore-drilling-reports .wide-report-col { display: none; }
+    .emcore-drilling-reports .compact-meta { display: block; color: var(--dr-muted); margin-block-start: 4px; }
+    .emcore-drilling-reports td:first-child { width: 64%; }
+}
+@container (max-width: 500px) {
+    .emcore-drilling-reports .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: 10px; }
+    .emcore-drilling-reports .toolbar { padding-inline: 10px; }
+}
+@media (max-width: 780px) { .emcore-drilling-reports .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 370px) { .emcore-drilling-reports .grid { grid-template-columns: minmax(0, 1fr); } .emcore-drilling-reports .grid .span-2 { grid-column: 1 / -1; } }

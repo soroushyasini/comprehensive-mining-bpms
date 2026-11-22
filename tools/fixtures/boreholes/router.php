@@ -15,6 +15,23 @@ if ($path === '/panel') {
     readfile($root . '/panels/emcore_boreholes_panel.html');
     exit;
 }
+if ($path === '/reports-panel') {
+    header('Content-Type: text/html; charset=utf-8');
+    $panel = file_get_contents($root . '/panels/emcore_drilling_reports_panel.html');
+    echo str_replace('<script src="/emcore_assets/emcore-ui.js">', '<script src="/fixture-jquery.js"></script><script src="/emcore_assets/emcore-ui.js">', $panel);
+    exit;
+}
+if ($path === '/fixture-jquery.js' && is_file(getenv('EMCORE_FIXTURE_JQUERY') ?: '')) {
+    header('Content-Type: application/javascript');
+    readfile(getenv('EMCORE_FIXTURE_JQUERY'));
+    exit;
+}
+if (preg_match('~^/emcore_assets/(emcore-ui\.(?:js|css)|drilling-reports\.css|fonts/Vazirmatn-(?:Regular|Medium|SemiBold|Bold)\.ttf)$~D', $path, $part)) {
+    $type = ['js' => 'application/javascript', 'css' => 'text/css', 'ttf' => 'font/ttf'];
+    header('Content-Type: ' . $type[pathinfo($part[1], PATHINFO_EXTENSION)]);
+    readfile($root . $path);
+    exit;
+}
 $allowed = ['/emcore_api/emcore_boreholes.php', '/emcore_api/emcore_drilling_reports.php',
     '/emcore_api/emcore_drilling_analytics.php', '/emcore_api/emcore_audit_log_api.php'];
 if (!in_array($path, $allowed, true)) {

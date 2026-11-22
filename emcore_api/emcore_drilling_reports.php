@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/_module_permissions.php';
+require_once __DIR__ . '/_drilling_report_images.php';
 
 const EMCORE_DRILLING_MODULE = 'drilling_daily_reports';
 
@@ -352,17 +353,27 @@ function emcore_drilling_replace_checklist($db, $reportId, $checkedKeys)
     }
 }
 
-$action = emcore_action(['list', 'get', 'lookups', 'create', 'update', 'delete']);
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !$_POST && !$_FILES && !empty($_SERVER['CONTENT_LENGTH'])
+    && stripos($_SERVER['CONTENT_TYPE'] ?? '', 'multipart/form-data') === 0) {
+    throw new EmcoreHttpException(413, 'حجم درخواست بیش از حد مجاز سرور است. فایل‌های کوچک‌تری انتخاب کنید');
+}
+$action = emcore_action(['list', 'get', 'lookups', 'create', 'update', 'delete', 'image_preview', 'image_download']);
 $capabilityMap = [
     'list' => 'read',
     'get' => 'read',
     'lookups' => 'read',
+    'image_preview' => 'read',
+    'image_download' => 'read',
     'create' => 'create',
     'update' => 'update',
     'delete' => 'delete',
 ];
 emcore_require_permission(EMCORE_DRILLING_MODULE, $capabilityMap[$action]);
 $db = emcore_db();
+
+if ($action === 'image_preview' || $action === 'image_download') {
+    emcore_drilling_send_image($db, emcore_positive_id('id'), emcore_positive_id('file_id'), $action === 'image_download');
+}
 
 if ($action === 'lookups') {
     $mines = $db->query(
@@ -445,8 +456,8 @@ if ($action === 'list') {
     }
     $search = emcore_string('search', false, 100);
     if ($search !== null) {
-        $where[] = '(r.report_number LIKE :search OR r.legacy_form_serial LIKE :search OR r.operation_description LIKE :search)';
-        $params[':search'] = '%' . $search . '%';
+        $where[] = '(r.report_number LIKE :search_number OR r.legacy_form_serial LIKE :search_serial OR r.operation_description LIKE :search_description)';
+        $params[':search_number'] = $params[':search_serial'] = $params[':search_description'] = '%' . $search . '%';
     }
 
     $page = isset($_POST['page']) && preg_match('/^[1-9][0-9]*$/', (string)$_POST['page'])
@@ -497,6 +508,7 @@ if ($action === 'get') {
     if (!$report) {
         throw new EmcoreHttpException(404, 'گزارش حفاری یافت نشد');
     }
+    $report['images'] = emcore_drilling_report_images($db, $id);
     emcore_json(['success' => true, 'data' => $report]);
 }
 
@@ -534,6 +546,15 @@ if ($action === 'delete') {
     emcore_json(['success' => true]);
 }
 
+$images = emcore_drilling_validate_images();
+$removeImageIds = [];
+foreach (emcore_drilling_json_array('remove_image_ids_json') as $fileId) {
+    if ((!is_int($fileId) && !is_string($fileId)) || !ctype_digit((string)$fileId) || (int)$fileId < 1 || $action !== 'update') {
+        throw new EmcoreHttpException(422, 'فهرست تصاویر برای برداشتن معتبر نیست');
+    }
+    $removeImageIds[] = (int)$fileId;
+}
+$removeImageIds = array_values(array_unique($removeImageIds));
 $boreholeId = emcore_positive_id('borehole_id');
 $rigId = emcore_positive_id('rig_id');
 $reportDateFa = emcore_drilling_jalali_date('report_date_fa');
@@ -618,6 +639,7 @@ $values = [
     ':issues_suggestions' => emcore_string('issues_suggestions', false, 10000),
 ];
 
+$writtenImages = [];
 $db->beginTransaction();
 try {
     if ($action === 'create') {
@@ -649,7 +671,9 @@ try {
             ->execute([':number' => $reportNumber, ':id' => $id]);
         emcore_drilling_replace_crew($db, $id, $crewRows, true);
         emcore_drilling_replace_checklist($db, $id, $checkedKeys);
+        emcore_drilling_apply_images($db, $id, $images, [], $writtenImages);
         $after = emcore_drilling_fetch_report($db, $id);
+        if ($images) $after['images'] = emcore_drilling_report_images($db, $id);
         emcore_audit(EMCORE_DRILLING_MODULE, 'create', 'drilling_report', $id, null, $after);
         $db->commit();
         emcore_json(['success' => true, 'id' => $id, 'report_number' => $reportNumber, 'lock_version' => 1], 201);
@@ -667,6 +691,7 @@ try {
         throw new EmcoreHttpException(409, 'گزارش توسط کاربر دیگری تغییر کرده است؛ دوباره آن را باز کنید');
     }
     $before = emcore_drilling_fetch_report($db, $id);
+    if ($images || $removeImageIds) $before['images'] = emcore_drilling_report_images($db, $id);
     emcore_drilling_assert_references($db, $boreholeId, $rigId, $before);
     $values[':id'] = $id;
     $values[':lock_version'] = $expectedVersion;
@@ -696,7 +721,9 @@ try {
     }
     emcore_drilling_replace_crew($db, $id, $crewRows, false);
     emcore_drilling_replace_checklist($db, $id, $checkedKeys);
+    emcore_drilling_apply_images($db, $id, $images, $removeImageIds, $writtenImages);
     $after = emcore_drilling_fetch_report($db, $id);
+    if ($images || $removeImageIds) $after['images'] = emcore_drilling_report_images($db, $id);
     emcore_audit(EMCORE_DRILLING_MODULE, 'update', 'drilling_report', $id, $before, $after);
     $db->commit();
     emcore_json(['success' => true, 'id' => $id, 'lock_version' => $expectedVersion + 1]);
@@ -704,5 +731,6 @@ try {
     if ($db->inTransaction()) {
         $db->rollBack();
     }
+    foreach ($writtenImages as $path) @unlink($path);
     throw $exception;
 }

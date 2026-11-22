@@ -1,77 +1,165 @@
-<section id="emcore-boreholes" dir="rtl" lang="fa" aria-labelledby="bh-heading">
+<link rel="stylesheet" href="/emcore_assets/emcore-ui.css">
+<section id="emcore-boreholes" class="emcore-ui" dir="rtl" lang="fa" aria-labelledby="bh-heading">
   <style>
-    #emcore-boreholes { --bh-ink:#1b3029; --bh-muted:#4b6158; --bh-line:#cbd9d1; --bh-surface:#f4f7f5; --bh-accent:#225c47; --bh-error:#8c302b; color:var(--bh-ink); font-family:Vazirmatn,Tahoma,sans-serif; padding:1.25rem; }
+    #emcore-boreholes {
+      --bh-ink:#303432; --bh-muted:#62685f; --bh-line:#dfe4d9; --bh-bg:#f6f7f3;
+      --bh-focus:#30541c; --bh-control:#777f70; --bh-good:#eaf4d8; --bh-attention:#fff2d9;
+      --bh-error:#8e2924; --bh-error-bg:#fbedeb;
+      color:var(--bh-ink); background:var(--bh-bg); padding:clamp(8px, 2vw, 24px);
+      font:16px/1.75 EmcoreVazirmatn,Vazirmatn,Tahoma,sans-serif;
+      border:1px solid var(--bh-line); border-radius:12px; min-width:0;
+    }
     #emcore-boreholes *, #emcore-boreholes *::before, #emcore-boreholes *::after { box-sizing:border-box; }
     #emcore-boreholes [hidden] { display:none !important; }
     #emcore-boreholes h2, #emcore-boreholes h3, #emcore-boreholes h4, #emcore-boreholes p { margin:0; }
-    #emcore-boreholes .bh-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; }
-    #emcore-boreholes .bh-filters { justify-content:flex-start; align-items:flex-end; margin:1rem 0; }
-    #emcore-boreholes label { display:grid; gap:.3rem; margin:0; font-weight:600; }
-    #emcore-boreholes input:not([type=checkbox]), #emcore-boreholes select, #emcore-boreholes textarea, #emcore-boreholes button { font:inherit; min-height:2.5rem; max-width:100%; padding:.4rem .65rem; border:1px solid var(--bh-line); border-radius:.4rem; color:inherit; background:#fff; }
+    #emcore-boreholes .bh-layout { container:bh-layout / inline-size; min-width:0; }
+    #emcore-boreholes .bh-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+    #emcore-boreholes .bh-masthead { padding:12px clamp(12px, 2vw, 22px); background:#4e4e50; color:#fff; border-inline-start:6px solid var(--ec-primary, #97c93d); border-radius:12px; }
+    #emcore-boreholes .bh-masthead h2 { font-size:clamp(22px, 3vw, 28px); font-weight:700; }
+    #emcore-boreholes .bh-results { margin-block-start:16px; border:1px solid var(--bh-line); border-radius:12px; background:#fff; }
+    #emcore-boreholes .bh-filters { display:flex; align-items:flex-end; flex-wrap:wrap; gap:12px; padding:16px 20px; }
+    #emcore-boreholes .bh-filters > label { flex:1 1 10rem; }
+    #emcore-boreholes .bh-filters .bh-search { flex-grow:1.7; }
+    #emcore-boreholes .bh-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+    #emcore-boreholes label { display:grid; align-content:start; gap:4px; margin:0; min-width:0; font-weight:600; }
+    #emcore-boreholes input:not([type=checkbox]), #emcore-boreholes select, #emcore-boreholes textarea, #emcore-boreholes button {
+      font:inherit; min-height:44px; min-width:0; max-width:100%; padding:6px 12px; border:1px solid var(--bh-control); border-radius:8px; color:inherit; background:#fff;
+    }
+    #emcore-boreholes input[type=checkbox] { inline-size:19px; block-size:19px; margin:0; accent-color:var(--bh-focus); }
     #emcore-boreholes textarea { resize:vertical; width:100%; }
-    #emcore-boreholes button { cursor:pointer; }
-    #emcore-boreholes button:disabled { opacity:.62; cursor:default; }
-    #emcore-boreholes button.bh-primary { background:var(--bh-accent); color:#fff; border-color:var(--bh-accent); }
-    #emcore-boreholes :focus-visible { outline:2px solid var(--bh-accent); outline-offset:2px; }
-    #emcore-boreholes .bh-table { overflow-x:auto; border:1px solid var(--bh-line); border-radius:.5rem; margin:.75rem 0; }
-    #emcore-boreholes table { border-collapse:collapse; width:100%; text-align:start; }
-    #emcore-boreholes th, #emcore-boreholes td { padding:.65rem .8rem; text-align:start; border-bottom:1px solid var(--bh-line); }
-    #emcore-boreholes th { background:var(--bh-surface); white-space:nowrap; }
-    #emcore-boreholes tbody tr:last-child td { border-bottom:0; }
+    #emcore-boreholes button { cursor:pointer; font-weight:600; }
+    #emcore-boreholes button:disabled { opacity:1; color:var(--bh-muted); border-color:var(--bh-line); background:var(--bh-bg); cursor:default; }
+    #emcore-boreholes button:hover:not(:disabled) { color:var(--bh-focus); background:var(--bh-good); }
+    #emcore-boreholes button.bh-primary:not(:disabled) { background:var(--ec-primary, #97c93d); color:#263313; border-color:var(--bh-focus); font-weight:700; }
+    #emcore-boreholes button.bh-primary:hover:not(:disabled) { background:var(--ec-primary-light, #b8d96a); }
+    #emcore-boreholes button.bh-quiet { background:transparent; color:var(--bh-focus); border-color:transparent; text-decoration:underline; text-underline-offset:3px; }
+    #emcore-boreholes button.bh-view { background:#fff; color:var(--bh-focus); border-color:var(--bh-control); }
+    #emcore-boreholes button.bh-sort { display:inline-flex; gap:6px; align-items:center; padding:3px 4px; background:transparent; border-color:transparent; text-align:start; }
+    #emcore-boreholes th[aria-sort] button.bh-sort { color:var(--bh-focus); }
+    #emcore-boreholes .bh-sort-icon { font-family:Arial,sans-serif; flex:none; }
+    #emcore-boreholes :focus-visible { outline:2px solid var(--bh-focus); outline-offset:3px; }
+    #emcore-boreholes .bh-masthead button:focus-visible { outline-color:#fff; }
+    #emcore-boreholes .bh-table { overflow-x:auto; }
+    #emcore-boreholes table { border-collapse:collapse; table-layout:fixed; width:100%; text-align:start; font-size:14px; }
+    #emcore-boreholes th, #emcore-boreholes td { padding:8px 12px; text-align:start; border-block-end:1px solid var(--bh-line); overflow-wrap:anywhere; }
+    #emcore-boreholes th { color:var(--bh-muted); background:var(--bh-bg); border-block-start:1px solid var(--bh-line); }
+    #emcore-boreholes th:nth-child(1) { width:20%; }
+    #emcore-boreholes th:nth-child(2) { width:24%; }
+    #emcore-boreholes th:last-child { width:104px; }
+    #emcore-boreholes tbody tr:hover, #emcore-boreholes tbody tr:focus-within { background:#f8faF5; }
+    #emcore-boreholes .bh-code { color:var(--bh-focus); font-weight:700; }
+    #emcore-boreholes .bh-compact { display:none; }
+    #emcore-boreholes .bh-compact-sort { display:none; }
+    #emcore-boreholes .bh-badge { display:inline-block; max-width:100%; padding:2px 8px; border:1px solid var(--bh-line); border-radius:6px; color:var(--bh-muted); background:var(--bh-bg); font-size:13px; font-weight:600; }
+    #emcore-boreholes .bh-badge[data-tone=good] { color:var(--bh-focus); background:var(--bh-good); border-color:#d4e4bc; }
+    #emcore-boreholes .bh-badge[data-tone=attention] { color:#76510c; background:var(--bh-attention); border-color:#ebd7ad; }
     #emcore-boreholes .bh-muted { color:var(--bh-muted); }
-    #emcore-boreholes .bh-error { color:var(--bh-error); }
-    #emcore-boreholes dialog { width:min(54rem,calc(100% - 1.5rem)); max-height:calc(100% - 1.5rem); padding:1rem; border:1px solid var(--bh-line); border-radius:.65rem; color:var(--bh-ink); }
-    #emcore-boreholes dialog::backdrop { background:rgba(15,31,24,.52); }
-    #emcore-boreholes fieldset, #emcore-boreholes .bh-source { min-width:0; border:1px solid var(--bh-line); border-radius:.5rem; padding:.85rem; margin:0; }
-    #emcore-boreholes .bh-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); gap:.65rem; }
-    #emcore-boreholes .bh-sources { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr)); gap:.75rem; }
-    #emcore-boreholes .bh-source { background:var(--bh-surface); }
-    #emcore-boreholes .bh-source h4 { margin-block-end:.6rem; }
-    #emcore-boreholes .bh-source dl { margin:0; }
-    #emcore-boreholes .bh-source dl div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.35rem; padding:.4rem 0; border-bottom:1px solid var(--bh-line); }
-    #emcore-boreholes .bh-source dd { margin:0; font-weight:600; }
-    #emcore-boreholes .bh-confirm { display:flex; align-items:center; gap:.45rem; grid-column:1/-1; }
-    #emcore-boreholes form.bh-detail { display:grid; gap:.75rem; margin-top:.75rem; }
+    #emcore-boreholes .bh-status { padding:0 20px 12px; color:var(--bh-muted); font-size:14px; }
+    #emcore-boreholes .bh-status[data-state=empty], #emcore-boreholes .bh-status[data-state=loading] { border-block-start:1px solid var(--bh-line); padding:28px 16px; text-align:center; }
+    #emcore-boreholes .bh-status[data-state=error], #emcore-boreholes .bh-error:not(:empty) { color:var(--bh-error); background:var(--bh-error-bg); padding:8px 12px; border-radius:8px; }
+    #emcore-boreholes .bh-status[data-state=error] { margin:0 16px 16px; }
+    #emcore-boreholes .bh-pager { padding:8px 16px; font-size:14px; }
+    #emcore-boreholes dialog { width:min(64rem,calc(100% - 16px)); max-height:calc(100% - 16px); padding:0; border:1px solid var(--bh-line); border-radius:12px; background:var(--bh-bg); color:var(--bh-ink); box-shadow:0 16px 48px #20241c34; overflow:hidden; }
+    #emcore-boreholes dialog[open] { display:grid; grid-template-rows:auto minmax(0,1fr); }
+    #emcore-boreholes dialog::backdrop { background:#20241c80; }
+    #emcore-boreholes .bh-dialog-head, #emcore-boreholes .bh-dialog-foot { padding:12px clamp(12px, 3vw, 24px); background:#fff; }
+    #emcore-boreholes .bh-dialog-head { flex-wrap:nowrap; border-block-end:1px solid var(--bh-line); }
+    #emcore-boreholes .bh-dialog-head h3 { font-size:clamp(19px, 3vw, 24px); line-height:1.4; }
+    #emcore-boreholes .bh-context { color:var(--bh-muted); font-size:14px; overflow-wrap:anywhere; }
+    #emcore-boreholes .bh-detail { display:grid; grid-template-rows:minmax(0,1fr) auto; min-height:0; }
+    #emcore-boreholes .bh-dialog-body { display:grid; gap:16px; align-content:start; padding:12px clamp(12px, 3vw, 24px) 20px; overflow:auto; overscroll-behavior:contain; scroll-padding:12px; }
+    #emcore-boreholes .bh-dialog-foot { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; border-block-start:1px solid var(--bh-line); }
+    #emcore-boreholes .bh-error { margin-inline-end:auto; overflow-wrap:anywhere; }
+    #emcore-boreholes .bh-error:empty { display:none; }
+    #emcore-boreholes fieldset, #emcore-boreholes .bh-source { min-width:0; border:1px solid var(--bh-line); border-radius:12px; padding:12px 16px 16px; margin:0; background:#fff; }
+    #emcore-boreholes legend { padding-inline:6px; font-size:18px; font-weight:700; }
+    #emcore-boreholes .bh-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:12px; }
+    #emcore-boreholes .bh-subheading { border-block-start:1px solid var(--bh-line); padding-block-start:8px; font-size:15px; font-weight:700; }
+    #emcore-boreholes .bh-sources { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr)); align-items:start; gap:16px; }
+    #emcore-boreholes .bh-sources:not([data-has-reports]) { grid-template-columns:minmax(0,1fr); }
+    #emcore-boreholes .bh-source { border-block-start:3px solid var(--bh-focus); margin-block-start:.85rem; }
+    #emcore-boreholes .bh-source h4 { font-size:17px; }
+    #emcore-boreholes .bh-source dl { display:grid; gap:4px; margin:8px 0 0; }
+    #emcore-boreholes .bh-source dl div { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 12px; padding:6px 0; border-block-end:1px solid var(--bh-line); }
+    #emcore-boreholes .bh-source dd { margin:0; font-weight:700; }
+    #emcore-boreholes .bh-source .bh-depth { padding:8px 12px; background:var(--bh-good); color:var(--bh-focus); border:0; border-radius:8px; }
+    #emcore-boreholes .bh-depth dd { font-size:24px; line-height:1.4; }
+    #emcore-boreholes .bh-confirm { display:flex; align-items:center; gap:8px; min-height:44px; grid-column:1/-1; }
+    #emcore-boreholes :is(input,select,textarea):disabled { background:var(--bh-bg); color:var(--bh-ink); opacity:1; }
+    #emcore-boreholes :is(input,select,textarea)[aria-invalid=true] { border:2px solid var(--bh-error); }
     #emcore-boreholes .bh-full { grid-column:1/-1; }
-    #emcore-boreholes .bh-status { min-height:1.4rem; }
+    @container bh-layout (max-width: 660px) {
+      #emcore-boreholes .bh-wide-col { display:none; }
+      #emcore-boreholes .bh-compact { display:block; }
+      #emcore-boreholes .bh-compact-sort { display:flex; gap:8px; align-items:flex-end; padding:0 12px 12px; }
+      #emcore-boreholes .bh-compact-sort label { min-width:0; flex:1; }
+      #emcore-boreholes th:nth-child(1) { width:auto; }
+      #emcore-boreholes th:last-child { width:86px; }
+      #emcore-boreholes :is(td,th):last-child { padding-inline:4px; text-align:center; }
+      #emcore-boreholes .bh-compact-meta { display:flex; flex-wrap:wrap; gap:4px 6px; margin-block-start:4px; }
+      #emcore-boreholes .bh-filters { padding:12px; }
+      #emcore-boreholes .bh-status { padding-inline:12px; }
+    }
+    @media (max-width: 480px) {
+      #emcore-boreholes .bh-dialog-head, #emcore-boreholes .bh-dialog-foot { padding-block:8px; }
+      #emcore-boreholes .bh-dialog-body { gap:12px; }
+    }
   </style>
 
-  <div class="bh-bar">
-    <h2 id="bh-heading">گمانه‌ها</h2>
-    <button type="button" class="bh-primary" data-bh="create" hidden>ثبت گمانه</button>
+  <div class="bh-layout">
+    <header class="bh-bar bh-masthead">
+      <h2 id="bh-heading">گمانه‌ها</h2>
+      <button type="button" class="bh-primary" data-bh="create" hidden>ثبت گمانه</button>
+    </header>
+    <div class="bh-results">
+      <form class="bh-filters" data-bh="filters">
+        <label>معدن<select name="mine_id"><option value="">همهٔ معادن</option></select></label>
+        <label class="bh-search">کد گمانه<input name="search" type="search" maxlength="100" dir="auto"></label>
+        <div class="bh-actions"><button type="submit">جست‌وجو</button><button class="bh-quiet" type="reset">پاک‌کردن فیلترها</button></div>
+      </form>
+      <div class="bh-compact-sort">
+        <label>مرتب‌سازی<select data-bh="mobile-sort"><option value="mine">معدن</option><option value="code">کد گمانه</option><option value="zone">محدوده یا زون</option><option value="drilling_status">وضعیت حفاری</option><option value="availability">انتخاب در گزارش جدید</option></select></label>
+        <button type="button" data-bh="sort-direction">صعودی ↑</button>
+      </div>
+      <p class="bh-status" data-bh="status" role="status" aria-live="polite"></p>
+      <div class="bh-table" data-bh="table" hidden>
+        <table aria-label="فهرست گمانه‌ها">
+          <thead><tr>
+            <th scope="col"><button class="bh-sort" type="button" data-sort="code"><span class="bh-wide-col">کد گمانه</span><span class="bh-compact">گمانه و معدن</span><span class="bh-sort-icon" aria-hidden="true"></span></button></th>
+            <th scope="col" class="bh-wide-col"><button class="bh-sort" type="button" data-sort="mine">معدن <span class="bh-sort-icon" aria-hidden="true"></span></button></th>
+            <th scope="col" class="bh-wide-col"><button class="bh-sort" type="button" data-sort="zone">محدوده یا زون <span class="bh-sort-icon" aria-hidden="true"></span></button></th>
+            <th scope="col" class="bh-wide-col"><button class="bh-sort" type="button" data-sort="drilling_status">وضعیت حفاری <span class="bh-sort-icon" aria-hidden="true"></span></button></th>
+            <th scope="col" class="bh-wide-col"><button class="bh-sort" type="button" data-sort="availability">انتخاب در گزارش جدید <span class="bh-sort-icon" aria-hidden="true"></span></button></th>
+            <th scope="col">شناسنامه</th>
+          </tr></thead>
+          <tbody data-bh="rows"></tbody>
+        </table>
+      </div>
+      <nav class="bh-bar bh-pager" data-bh="pages" aria-label="صفحه‌های فهرست گمانه‌ها" hidden>
+        <button type="button" data-bh="previous">صفحهٔ قبل</button>
+        <span data-bh="page"></span>
+        <button type="button" data-bh="next">صفحهٔ بعد</button>
+      </nav>
+    </div>
   </div>
-  <form class="bh-bar bh-filters" data-bh="filters">
-    <label>معدن<select name="mine_id"><option value="">همهٔ معادن</option></select></label>
-    <label>کد گمانه<input name="search" type="search" maxlength="100" dir="auto"></label>
-    <button type="submit">جست‌وجو</button>
-    <button type="reset">پاک‌کردن فیلترها</button>
-  </form>
-  <p class="bh-status" data-bh="status" role="status" aria-live="polite"></p>
-  <div class="bh-table" data-bh="table" hidden>
-    <table aria-label="فهرست گمانه‌ها">
-      <thead><tr><th scope="col">کد گمانه</th><th scope="col">معدن</th><th scope="col">محدوده یا زون</th><th scope="col">وضعیت حفاری</th><th scope="col">انتخاب در گزارش جدید</th><th scope="col">شناسنامه</th></tr></thead>
-      <tbody data-bh="rows"></tbody>
-    </table>
-  </div>
-  <nav class="bh-bar" data-bh="pages" aria-label="صفحه‌های فهرست گمانه‌ها" hidden>
-    <button type="button" data-bh="previous">صفحهٔ قبل</button>
-    <span data-bh="page"></span>
-    <button type="button" data-bh="next">صفحهٔ بعد</button>
-  </nav>
 
   <dialog data-bh="dialog" aria-labelledby="bh-dialog-title">
-    <div class="bh-bar">
-      <h3 id="bh-dialog-title" data-bh="dialog-title">شناسنامهٔ گمانه</h3>
+    <header class="bh-bar bh-dialog-head">
+      <div><h3 id="bh-dialog-title" data-bh="dialog-title">شناسنامهٔ گمانه</h3>
+        <p class="bh-context" data-bh="context" hidden><bdi data-bh="context-code"></bdi> · <bdi data-bh="context-mine"></bdi></p>
+      </div>
       <button type="button" data-bh="close">بستن</button>
-    </div>
+    </header>
     <form class="bh-detail" data-bh="detail">
+      <div class="bh-dialog-body">
       <fieldset class="bh-grid" data-bh="identity">
         <legend>مشخصات گمانه</legend>
         <label>معدن (اجباری)<select name="mine_id" required></select></label>
         <label>کد گمانه (اجباری)<input name="borehole_code" maxlength="100" required dir="auto"></label>
-        <p class="bh-muted bh-full" data-bh="mine-locked" hidden>معدن این گمانه به‌دلیل سابقهٔ گزارش حفاری قابل تغییر نیست.</p>
         <label>محدوده یا زون<input name="area_zone" maxlength="150"></label>
         <label>انتخاب در گزارش جدید<select name="status"><option value="active">فعال</option><option value="inactive">غیرفعال</option></select></label>
+        <p class="bh-muted bh-full" data-bh="mine-locked" hidden>معدن این گمانه به‌دلیل سابقهٔ گزارش حفاری قابل تغییر نیست.</p>
+        <h4 class="bh-full bh-subheading">موقعیت و مشخصات فنی</h4>
         <label>مختصات دهانه X<input name="collar_x" inputmode="decimal" dir="ltr" maxlength="17"></label>
         <label>مختصات دهانه Y<input name="collar_y" inputmode="decimal" dir="ltr" maxlength="17"></label>
         <label>ارتفاع Z<input name="collar_z" inputmode="decimal" dir="ltr" maxlength="17"></label>
@@ -80,7 +168,7 @@
         <label>شیب DIP (درجه)<input name="dip_deg" inputmode="decimal" dir="ltr" maxlength="8"></label>
         <label class="bh-full">توضیحات<textarea name="notes" maxlength="5000" rows="2"></textarea></label>
       </fieldset>
-      <div class="bh-sources">
+      <div class="bh-sources" data-bh="sources">
         <fieldset class="bh-grid" data-bh="profile">
           <legend>ثبت‌شده در شناسنامه</legend>
           <label>عمق ثبت‌شده (متر)<input name="profile_depth_m" inputmode="decimal" dir="ltr" maxlength="13"></label>
@@ -93,18 +181,21 @@
           <label class="bh-confirm" data-bh="confirm-row" hidden><input name="completion_confirmed" value="1" type="checkbox">تاریخ اتمام حفاری را تأیید می‌کنم.</label>
         </fieldset>
         <section class="bh-source" data-bh="reports" aria-labelledby="bh-reports-title" hidden>
-          <h4 id="bh-reports-title">مستخرج از گزارش‌های روزانه</h4>
+          <header class="bh-bar"><h4 id="bh-reports-title">مستخرج از گزارش‌های روزانه</h4><span class="bh-badge">فقط خواندنی</span></header>
           <p data-bh="empty-reports" class="bh-muted" hidden>هنوز گزارش روزانه‌ای برای این گمانه ثبت نشده است.</p>
           <dl data-bh="report-values" hidden>
+            <div class="bh-depth"><dt>عمق پایان در آخرین گزارش (متر)</dt><dd data-bh="last-depth"></dd></div>
             <div><dt>تعداد گزارش‌ها</dt><dd data-bh="report-count"></dd></div>
             <div><dt>تاریخ اولین گزارش موجود</dt><dd><bdi data-bh="first-report"></bdi></dd></div>
             <div><dt>تاریخ آخرین گزارش موجود</dt><dd><bdi data-bh="last-report"></bdi></dd></div>
-            <div><dt>عمق پایان در آخرین گزارش (متر)</dt><dd data-bh="last-depth"></dd></div>
           </dl>
         </section>
       </div>
-      <p class="bh-status bh-error" data-bh="form-error" role="alert"></p>
-      <div><button type="submit" class="bh-primary" data-bh="save" hidden>ذخیرهٔ شناسنامه</button></div>
+      </div>
+      <footer class="bh-dialog-foot" data-bh="footer" hidden>
+        <p class="bh-error" id="bh-form-error" data-bh="form-error" role="alert"></p>
+        <button type="submit" class="bh-primary" data-bh="save" hidden>ذخیرهٔ شناسنامه</button>
+      </footer>
     </form>
   </dialog>
 </section>
@@ -118,6 +209,7 @@
   var fields = form.elements;
   var lookup = { mines: [], permissions: {}, csrf_token: '' };
   var current = null, page = 1, listVersion = 0, opening = false, busy = false, editing = false;
+  var sort = 'mine', direction = 'asc', sortButtons = Array.from(app.querySelectorAll('[data-sort]'));
   var number = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 4 });
   var dateDigits = function (value) {
     return String(value || '').replace(/[۰-۹٠-٩]/g, function (digit) {
@@ -130,16 +222,18 @@
     body.set('action', action);
     return fetch(api, { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': lookup.csrf_token }, body: body })
       .then(function (response) {
-        return response.json().then(function (json) {
-          if (!response.ok || !json.success) throw new Error(json.error || 'درخواست انجام نشد.');
-          return json;
+        return response.json().catch(function () { return {}; }).then(function (json) {
+          if (response.ok && json.success) return json;
+          var error = new Error(json.error || 'پاسخ سامانه قابل خواندن نیست. دوباره تلاش کنید.');
+          error.fields = json.details || {};
+          throw error;
         });
-      });
+      }, function () { throw new Error('ارتباط با سامانه برقرار نشد. دوباره تلاش کنید.'); });
   }
 
-  function status(message, error) {
+  function status(message, state) {
     get('status').textContent = message;
-    get('status').classList.toggle('bh-error', Boolean(error));
+    get('status').dataset.state = state || 'ready';
   }
 
   function fillMines(select, label) {
@@ -147,13 +241,28 @@
     lookup.mines.forEach(function (mine) { select.add(new Option(mine.mine_name, mine.id)); });
   }
 
-  function cell(row, value) { row.insertCell().textContent = value == null || value === '' ? '—' : value; }
+  function wideCell(row, value) {
+    var cell = row.insertCell();
+    cell.className = 'bh-wide-col';
+    if (value instanceof Node) cell.appendChild(value);
+    else cell.textContent = value || '—';
+  }
 
-  function list(targetPage, notice) {
+  function badge(label, tone) {
+    var element = document.createElement('span');
+    element.className = 'bh-badge';
+    element.dataset.tone = tone || 'neutral';
+    element.textContent = label;
+    return element;
+  }
+
+  function list(targetPage, notice, focusSort) {
     var version = ++listVersion;
     var values = new FormData(filters);
     values.set('page', targetPage);
-    status('در حال دریافت گمانه‌ها…');
+    values.set('sort', sort);
+    values.set('direction', direction);
+    status('در حال دریافت گمانه‌ها…', 'loading');
     get('previous').disabled = get('next').disabled = true;
     get('table').hidden = get('pages').hidden = true;
     return request('list', values).then(function (json) {
@@ -162,16 +271,33 @@
       rows.replaceChildren();
       json.data.forEach(function (record) {
         var row = rows.insertRow();
+        var identity = row.insertCell();
         var code = document.createElement('bdi');
         code.textContent = record.borehole_code;
-        row.insertCell().appendChild(code);
-        cell(row, record.mine_name);
-        cell(row, record.area_zone);
+        code.className = 'bh-code';
+        identity.appendChild(code);
+        var compact = document.createElement('div');
+        compact.className = 'bh-compact';
+        var mine = document.createElement('bdi');
+        mine.textContent = record.mine_name + (record.area_zone ? ' · ' + record.area_zone : '');
+        compact.appendChild(mine);
+        var tags = document.createElement('div');
+        tags.className = 'bh-compact-meta';
+        compact.appendChild(tags);
+        identity.appendChild(compact);
+        wideCell(row, record.mine_name);
+        wideCell(row, record.area_zone || '');
         var choice = Array.from(fields.profile_drilling_status.options).find(function (option) { return option.value === record.profile_drilling_status; });
-        cell(row, choice ? choice.textContent : 'مشخص نشده');
-        cell(row, record.status === 'active' ? 'فعال' : 'غیرفعال');
+        var tone = { in_progress: 'attention', paused: 'attention', completed: 'good' }[record.profile_drilling_status];
+        var drilling = badge(choice ? choice.textContent : 'مشخص نشده', tone);
+        var active = record.status === 'active';
+        wideCell(row, drilling);
+        wideCell(row, badge(active ? 'فعال' : 'غیرفعال', active ? 'good' : 'neutral'));
+        tags.append(drilling.cloneNode(true), badge(active ? 'قابل انتخاب در گزارش' : 'غیرفعال در گزارش', active ? 'good' : 'neutral'));
         var button = document.createElement('button');
         button.type = 'button'; button.textContent = 'مشاهده';
+        button.className = 'bh-view';
+        button.dataset.recordId = record.id;
         button.setAttribute('aria-label', 'مشاهدهٔ شناسنامهٔ ' + record.borehole_code + '، ' + record.mine_name);
         button.addEventListener('click', function () { openRecord(record.id); });
         row.insertCell().appendChild(button);
@@ -183,8 +309,34 @@
       get('page').textContent = 'صفحهٔ ' + number.format(page) + ' از ' + number.format(pages);
       get('previous').disabled = page <= 1;
       get('next').disabled = page >= pages;
-      status((notice ? notice + ' ' : '') + (json.meta.total ? number.format(json.meta.total) + ' گمانه' : 'گمانه‌ای برای این فیلتر پیدا نشد.'));
-    }).catch(function (error) { if (version === listVersion) status(error.message, true); });
+      sortButtons.forEach(function (button) {
+        var selected = button.dataset.sort === sort;
+        button.closest('th').removeAttribute('aria-sort');
+        if (selected) button.closest('th').setAttribute('aria-sort', direction === 'asc' ? 'ascending' : 'descending');
+        button.querySelector('.bh-sort-icon').textContent = selected ? (direction === 'asc' ? '↑' : '↓') : '↕';
+      });
+      get('mobile-sort').value = sort;
+      get('sort-direction').textContent = direction === 'asc' ? 'صعودی ↑' : 'نزولی ↓';
+      get('sort-direction').setAttribute('aria-label', 'تغییر جهت مرتب‌سازی، ' + (direction === 'asc' ? 'صعودی' : 'نزولی'));
+      if (focusSort) focusSort.focus({ preventScroll: true });
+      status((notice ? notice + ' ' : '') + (json.meta.total ? number.format(json.meta.total) + ' گمانه' : 'گمانه‌ای برای این فیلتر پیدا نشد.'), json.meta.total ? 'ready' : 'empty');
+    }).catch(function (error) { if (version === listVersion) status(error.message, 'error'); });
+  }
+
+  function showFormError(error) {
+    get('form-error').textContent = error ? error.message : '';
+    Array.from(form.querySelectorAll('[aria-invalid]')).forEach(function (input) {
+      input.removeAttribute('aria-invalid');
+      input.removeAttribute('aria-describedby');
+    });
+    var invalid = Object.keys(error && error.fields || {}).map(function (key) { return fields.namedItem(key); }).filter(function (input) {
+      return input && input.setAttribute && !input.disabled && input.getClientRects().length;
+    });
+    invalid.forEach(function (input) {
+      input.setAttribute('aria-invalid', 'true');
+      input.setAttribute('aria-describedby', 'bh-form-error');
+    });
+    if (invalid.length) invalid[0].focus();
   }
 
   function toggleConfirmation() {
@@ -200,7 +352,7 @@
     editing = Number(record ? lookup.permissions.can_update : lookup.permissions.can_create) === 1;
     form.reset();
     fillMines(fields.mine_id, 'انتخاب معدن');
-    get('form-error').textContent = '';
+    showFormError();
     Array.from(fields.status.options).filter(function (option) { return option.value === ''; }).forEach(function (option) { option.remove(); });
     if (record && record.status !== 'active' && record.status !== 'inactive') fields.status.add(new Option('غیرفعال (وضعیت قبلی)', ''));
     Array.from(fields).forEach(function (input) {
@@ -214,8 +366,13 @@
     get('mine-locked').hidden = !locked;
     get('identity').disabled = get('profile').disabled = !editing;
     get('dialog-title').textContent = record ? (editing ? 'ویرایش شناسنامهٔ گمانه' : 'شناسنامهٔ گمانه') : 'ثبت گمانه';
+    get('context').hidden = !record;
+    get('context-code').textContent = record ? record.borehole_code : '';
+    get('context-mine').textContent = record ? record.mine_name : '';
     get('save').hidden = !editing;
+    get('footer').hidden = !editing;
     var reports = record && record.daily_report_summary;
+    get('sources').toggleAttribute('data-has-reports', Boolean(reports));
     get('reports').hidden = !reports;
     get('empty-reports').hidden = !reports || reports.report_count > 0;
     get('report-values').hidden = !reports || reports.report_count === 0;
@@ -233,10 +390,19 @@
     if (opening) return;
     opening = true;
     request('get', { id: id }).then(function (json) { showRecord(json.data); })
-      .catch(function (error) { status(error.message, true); }).finally(function () { opening = false; });
+      .catch(function (error) { status(error.message, 'error'); }).finally(function () { opening = false; });
   }
 
   filters.addEventListener('submit', function (event) { event.preventDefault(); list(1); });
+  sortButtons.forEach(function (button) {
+    button.addEventListener('click', function () {
+      direction = sort === button.dataset.sort && direction === 'asc' ? 'desc' : 'asc';
+      sort = button.dataset.sort;
+      list(1, '', button);
+    });
+  });
+  get('mobile-sort').addEventListener('change', function () { sort = this.value; direction = 'asc'; list(1); });
+  get('sort-direction').addEventListener('click', function () { direction = direction === 'asc' ? 'desc' : 'asc'; list(1); });
   filters.addEventListener('reset', function () { setTimeout(function () { list(1); }, 0); });
   get('previous').addEventListener('click', function () { list(page - 1); });
   get('next').addEventListener('click', function () { list(page + 1); });
@@ -258,21 +424,26 @@
     }
     busy = true;
     get('save').disabled = get('close').disabled = true;
-    get('form-error').textContent = '';
-    request(current ? 'update' : 'create', values).then(function () {
+    showFormError();
+    request(current ? 'update' : 'create', values).then(function (result) {
       dialog.close();
-      list(1, 'شناسنامه ذخیره شد.');
-    }).catch(function (error) { get('form-error').textContent = error.message; }).finally(function () {
+      list(1, 'شناسنامه ذخیره شد.').then(function () {
+        var rowButton = Array.from(get('rows').querySelectorAll('[data-record-id]')).find(function (button) {
+          return button.dataset.recordId === String(result.id) && button.getClientRects().length;
+        });
+        (rowButton || filters.elements.search).focus({ preventScroll: true });
+      });
+    }).catch(showFormError).finally(function () {
       busy = false; get('save').disabled = get('close').disabled = false;
     });
   });
 
-  status('در حال دریافت اطلاعات…');
+  status('در حال دریافت اطلاعات…', 'loading');
   request('lookups').then(function (json) {
     lookup = { mines: json.data.mines, permissions: json.permissions, csrf_token: json.csrf_token };
     fillMines(filters.elements.mine_id, 'همهٔ معادن');
     get('create').hidden = Number(lookup.permissions.can_create) !== 1;
     return list(1);
-  }).catch(function (error) { status(error.message, true); });
+  }).catch(function (error) { status(error.message, 'error'); });
 }());
 </script>

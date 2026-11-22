@@ -2,6 +2,15 @@
 
 This runbook deploys the EMCORE daily drilling module without losing or deduplicating legacy reports.
 
+### Upgrade for report images and the redesigned panel
+
+1. Apply `028_emcore_drilling_report_images.sql` after the existing drilling migrations and before publishing the updated report API. Existing reports have an empty image list.
+2. Set `EMCORE_DRILLING_IMAGE_STORAGE_ROOT` (or `drilling_image_storage_root` in `emcore_config.php`) to an existing directory outside all web roots, writable by PHP. Back it up with the database. The API uses PHP `fileinfo`. Set `upload_max_filesize` to at least `5M`, `max_file_uploads` to at least `8` and `post_max_size` to at least `48M`. Configure any web server or proxy request limits to permit the same payload.
+3. Publish `_drilling_report_images.php` with the updated `emcore_drilling_reports.php`. Serve `emcore-ui.css`, `emcore-ui.js`, the local Vazirmatn fonts, and `drilling-reports.css` under `/emcore_assets`. Replace the daily-report and borehole WebControls and publish the updated `emcore_boreholes.php` for sorting. ProcessMaker supplies jQuery as before.
+4. In the test Dynaform, choose a mine and borehole by typing, save one report with two JPEG/PNG images, preview them as a reader, and remove one as an editor. Confirm the report opens after a refresh, the change is audited, and a report without images still saves.
+
+To roll back this release, restore the previous panel and API files together. Retain the additive image table and private directory to preserve evidence already uploaded.
+
 ## 1. Release contents
 
 Deploy these files from the same Git revision:

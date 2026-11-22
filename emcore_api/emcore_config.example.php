@@ -18,6 +18,7 @@ return [
     'mine_history_storage_root' => 'C:\\pmlearning\\emcore-private\\mine-history',
     'mine_history_max_upload_bytes' => 20971520,
     'contracts_storage_root' => 'C:\\pmlearning\\emcore-private\\contracts',
+    'drilling_image_storage_root' => 'C:\\pmlearning\\emcore-private\\drilling-images',
     // In-panel review/follow-up. Apply 012 and 017, then initialize participants.
     // Authentication still uses the existing session; no native process is needed.
     'procurement_workflow_enabled' => false,

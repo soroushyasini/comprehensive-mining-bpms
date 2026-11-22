@@ -130,6 +130,17 @@ if ($action === 'list') {
         $params[] = '%' . strtr($search, ['=' => '==', '%' => '=%', '_' => '=_']) . '%';
     }
     $page = emcore_borehole_text('page', 12) === null ? 1 : emcore_positive_id('page');
+    $sortColumns = [
+        'code' => 'b.borehole_code', 'mine' => 'm.mine_name', 'zone' => 'b.area_zone',
+        'drilling_status' => "CASE b.profile_drilling_status WHEN 'not_started' THEN 1 WHEN 'in_progress' THEN 2 WHEN 'paused' THEN 3 WHEN 'completed' THEN 4 WHEN 'cancelled' THEN 5 ELSE 6 END",
+        'availability' => "CASE WHEN b.status = 'active' THEN 0 ELSE 1 END",
+    ];
+    $sort = emcore_borehole_text('sort', 24) ?? 'mine';
+    $direction = emcore_borehole_text('direction', 4) ?? 'asc';
+    if (!isset($sortColumns[$sort]) || !in_array($direction, ['asc', 'desc'], true)) {
+        throw new EmcoreHttpException(422, 'ترتیب مرتب‌سازی نامعتبر است');
+    }
+    $order = $sortColumns[$sort] . ' ' . strtoupper($direction) . ', m.mine_name, b.borehole_code, b.id';
     $pageSize = 50;
     $from = 'FROM emcore_boreholes b JOIN emcore_mines m ON m.id = b.mine_id AND m.deleted_at IS NULL WHERE ' . implode(' AND ', $where);
     $total = (int)emcore_borehole_query($db, "SELECT COUNT(*) {$from}", $params)->fetchColumn();
@@ -137,7 +148,7 @@ if ($action === 'list') {
     $offset = ($page - 1) * $pageSize;
     $rows = emcore_borehole_query($db,
         "SELECT b.id, b.mine_id, m.mine_name, b.borehole_code, b.area_zone, b.status, b.profile_drilling_status
-         {$from} ORDER BY m.mine_name, b.borehole_code, b.id LIMIT {$pageSize} OFFSET {$offset}", $params)->fetchAll();
+         {$from} ORDER BY {$order} LIMIT {$pageSize} OFFSET {$offset}", $params)->fetchAll();
     emcore_json(['success' => true, 'data' => $rows, 'meta' => ['page' => $page, 'page_size' => $pageSize, 'total' => $total]]);
 }
 
