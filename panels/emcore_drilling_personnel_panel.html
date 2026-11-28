@@ -14,9 +14,26 @@
   #emcoreDrillingPersonnel button { cursor: pointer; }
   #emcoreDrillingPersonnel button:disabled { opacity: .65; cursor: default; }
   #emcoreDrillingPersonnel .dp-primary { background: #355331; color: #fff; border-color: #355331; }
-  #emcoreDrillingPersonnel .dp-add { padding: 14px; border: 1px solid #cbd5c6; border-radius: 8px; margin-block-end: 16px; background: #f5f8f4; }
-  #emcoreDrillingPersonnel .dp-fields { border: 0; padding: 0; margin: 12px 0 0; min-width: 0; }
-  #emcoreDrillingPersonnel .dp-add summary { cursor: pointer; font-weight: 600; }
+  #emcoreDrillingPersonnel .dp-add { border: 1px solid #cbd5c6; border-radius: 8px; margin-block-end: 16px; background: #f5f8f4; }
+  #emcoreDrillingPersonnel .dp-add > summary {
+    display: flex; align-items: center; gap: 10px; padding: 8px 14px; min-height: 48px;
+    list-style: none; border-radius: 7px; background: #355331; color: #fff; cursor: pointer; font-weight: 700;
+  }
+  #emcoreDrillingPersonnel .dp-add > summary::-webkit-details-marker { display: none; }
+  #emcoreDrillingPersonnel .dp-add > summary:hover { background: #294427; }
+  #emcoreDrillingPersonnel .dp-add > summary:focus-visible { outline: 2px solid #fff; outline-offset: -5px; }
+  #emcoreDrillingPersonnel .dp-add[open] > summary { border-end-start-radius: 0; border-end-end-radius: 0; }
+  #emcoreDrillingPersonnel .dp-add-icon {
+    display: grid; place-items: center; flex: 0 0 26px; height: 26px; border: 1px solid #b9cfb3; border-radius: 50%;
+    font: 20px/1 system-ui, sans-serif;
+  }
+  #emcoreDrillingPersonnel .dp-add-arrow {
+    width: 9px; height: 9px; margin-inline-start: auto; margin-inline-end: 4px; flex: none;
+    border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg);
+  }
+  #emcoreDrillingPersonnel .dp-add[open] .dp-add-arrow { transform: rotate(225deg); }
+  #emcoreDrillingPersonnel .dp-add-body { padding: 14px; }
+  #emcoreDrillingPersonnel .dp-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
   #emcoreDrillingPersonnel .dp-submit { margin-block-start: 12px; }
   #emcoreDrillingPersonnel .dp-table { width: 100%; border-collapse: collapse; margin-block-start: 12px; }
   #emcoreDrillingPersonnel .dp-table th, #emcoreDrillingPersonnel .dp-table td { text-align: start; padding: 8px; border-bottom: 1px solid #dce3d9; }
@@ -32,8 +49,13 @@
 <section id="emcoreDrillingPersonnel" class="emcore-ui" lang="fa" dir="rtl" aria-labelledby="dpTitle">
   <h1 id="dpTitle">پرسنل حفاری</h1>
   <details class="dp-add" hidden>
-    <summary>افزودن به فهرست حفاری</summary>
-    <fieldset class="dp-fields" aria-label="اطلاعات شخص">
+    <summary>
+      <span class="dp-add-icon" aria-hidden="true">+</span>
+      <span>افزودن به فهرست حفاری</span>
+      <span class="dp-add-arrow" aria-hidden="true"></span>
+    </summary>
+    <div class="dp-add-body">
+      <fieldset class="dp-fields" aria-label="اطلاعات شخص">
         <label>نوع ثبت
           <select name="mode">
             <option value="create">شخص جدید</option>
@@ -45,8 +67,9 @@
         <label class="dp-existing" hidden>شناسه شخص در سامانه، در صورت تشابه نام
           <input name="person_id" type="number" min="1" step="1" dir="ltr">
         </label>
-    </fieldset>
-    <button type="button" class="dp-primary dp-submit">افزودن</button>
+      </fieldset>
+      <button type="button" class="dp-primary dp-submit">افزودن</button>
+    </div>
   </details>
   <p class="dp-note" role="status" tabindex="-1"></p>
   <p class="dp-error" role="alert" hidden></p>
