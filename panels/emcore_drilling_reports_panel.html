@@ -107,7 +107,6 @@
 
       <section class="section">
         <h3>پرسنل شیفت</h3>
-        <p style="margin-top:0;color:var(--muted)">ساعت واقعی حضور هر نفر در همین شیفت را وارد کنید؛ اطلاعات تاریخیِ ناموجود با ۱۲ ساعت جایگزین نمی‌شود.</p>
         <div id="crewList" class="crew-list"></div>
         <button id="addCrewBtn" class="btn btn-light btn-small" type="button">+ افزودن نفر</button>
       </section>
@@ -164,6 +163,9 @@
   var saving = false, openingReport = false, reportRequest = 0;
   var overlay = document.getElementById('overlay'), opener;
   var savedImages = [], pendingImages = [], removedImages = new Set(), imageUrls = [];
+  var crewRowSequence = 0;
+  var manualCrewValue = 'manual';
+  var fullShiftHours = '12';
 
   var roles = [
     ['supervisor', 'سرپرست'], ['guard', 'نگهبان'], ['geologist', 'زمین‌شناس'],
@@ -200,18 +202,22 @@
   function hideNotice() { $('#notice').hide().text(''); }
   function option(select, value, label) { select.append($('<option>').val(value).text(label)); }
   function ensureOption(select, value, label) {
-    if (value !== null && value !== undefined && select.find('option[value="' + String(value).replace(/"/g, '\\"') + '"]').length === 0) {
-      option(select, value, label);
-    }
+    if (value === null || value === undefined) return;
+    var optionValue = String(value);
+    var existing = select.find('option').filter(function () { return this.value === optionValue; });
+    if (!existing.length) option(select, value, label);
   }
   function number(value) { return value === null || value === '' ? '—' : Number(value).toLocaleString('fa-IR', { maximumFractionDigits: 2 }); }
   function searchKey(value) {
     var text = String(value || '').toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک')
       .replace(/[۰-۹٠-٩]/g, function (digit) { return String('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(digit) % 10); });
-    return text.replace(/[\s_\-\u200c]+/g, '');
+    var separators = '_-' + String.fromCharCode(8204);
+    return text.split('').filter(function (character) {
+      return character.trim() && !separators.includes(character);
+    }).join('');
   }
 
-  function suggestion(id, getOptions, onChange, emptyText) {
+  function suggestion(id, getOptions, onChange, emptyText, freeTextValue) {
     var input = $('#' + id + 'Search'), value = $('#' + id), list = $('#' + id + 'Suggestions');
     var shown = [], active = -1;
     function close() { list.prop('hidden', true); input.attr('aria-expanded', 'false').removeAttr('aria-activedescendant'); active = -1; }
@@ -225,13 +231,18 @@
     }
     function set(item) {
       var old = value.val();
-      value.val(item ? String(item.id) : ''); input.val(item ? item.label : '').removeAttr('aria-invalid'); close();
-      if (onChange && old !== value.val()) onChange();
+      value.val(item ? String(item.id) : '');
+      input.val(item ? (item.inputLabel ?? item.label) : '').removeAttr('aria-invalid');
+      close();
+      if (onChange && old !== value.val()) onChange(item);
     }
     function render() {
       if (input.prop('disabled')) return;
-      var query = value.val() ? '' : searchKey(input.val());
-      shown = getOptions().filter(function (item) { return !query || searchKey(item.label).includes(query) || searchKey(item.alias).includes(query); });
+      var selected = value.val();
+      var query = selected && selected !== freeTextValue ? '' : searchKey(input.val());
+      shown = getOptions().filter(function (item) {
+        return item.alwaysVisible || !query || searchKey(item.label).includes(query) || searchKey(item.alias).includes(query);
+      });
       active = -1; input.removeAttr('aria-activedescendant'); list.empty();
       $.each(shown, function (index, item) {
         list.append($('<div>').attr({ id: id + 'Option' + index, role: 'option', 'aria-selected': 'false' }).text(item.label)
@@ -241,8 +252,12 @@
       list.prop('hidden', false); input.attr('aria-expanded', 'true');
     }
     input.on('focus click', render).on('blur', close).on('input', function () {
-      var old = value.val(); value.val(''); input.removeAttr('aria-invalid');
-      if (old && onChange) onChange();
+      var old = value.val();
+      if (old !== freeTextValue) {
+        value.val('');
+        if (old && onChange) onChange(null);
+      }
+      input.removeAttr('aria-invalid');
       render();
     }).on('keydown', function (event) {
       var key = event.key;
@@ -393,26 +408,42 @@
 
   function addCrewRow(data) {
     data = data || {};
-    var row = $('<div>').addClass('crew-row').attr('data-crew-id', data.id || '');
-    var role = $('<select>').addClass('crew-role');
+    var personPickerId = 'crewPerson' + (++crewRowSequence);
+    var row = $('<div>').addClass('crew-row').data('originalCrew', data);
+    var role = $('<select>').attr('id', personPickerId + 'Role').addClass('crew-role');
     $.each(roles, function (_, item) { option(role, item[0], item[1]); });
     role.val(data.role_key || 'worker');
-    var person = $('<select>').addClass('crew-person'); option(person, '', 'نیروی موقت / ورود دستی');
-    $.each(lookups.persons, function (_, item) { option(person, item.id, $.trim(item.first_name + ' ' + item.last_name)); });
-    if (data.person_id) ensureOption(person, data.person_id, (data.worker_name_snapshot || 'شخص ثبت‌شده') + (Number(data.person_is_active) === 0 ? ' — غیرفعال' : ''));
-    person.val(data.person_id ? String(data.person_id) : '');
-    var name = $('<input>').addClass('crew-name').attr('placeholder', 'نام و نام خانوادگی').val(data.worker_name_snapshot || '');
-    var hours = $('<input>').addClass('crew-hours').attr({ type: 'number', min: '0.01', max: '12', step: '0.25', placeholder: 'مثلاً 10.5' }).val(data.worked_hours === null || data.worked_hours === undefined ? '' : data.worked_hours);
-    person.on('change', function () {
-      if ($(this).val()) name.val($(this).find('option:selected').text());
-    });
+    var person = $('<input>').attr({ type: 'hidden', id: personPickerId }).addClass('crew-person')
+      .val(data.person_id ? String(data.person_id) : (data.id ? manualCrewValue : ''));
+    var personSearch = $('<input>').attr({
+      type: 'search', id: personPickerId + 'Search', role: 'combobox', autocomplete: 'off',
+      'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': personPickerId + 'Suggestions',
+      maxlength: 255, placeholder: 'جست‌وجو یا ورود دستی'
+    }).addClass('crew-person-search').val(data.worker_name_snapshot || '');
+    var personSuggestions = $('<div>').attr({
+      id: personPickerId + 'Suggestions', role: 'listbox', 'aria-label': 'پیشنهادهای پرسنل', hidden: true
+    }).addClass('dr-options');
+    if (data.person_id && Number(data.person_is_active) === 0) personSearch.attr('title', 'شخص غیرفعال');
     var remove = $('<button>').attr('type', 'button').addClass('btn btn-danger btn-small').text('حذف').on('click', function () { row.remove(); });
-    row.append($('<div>').append($('<label>').text('سمت')).append(role));
-    row.append($('<div>').append($('<label>').text('شخص ثبت‌شده')).append(person));
-    row.append($('<div>').append($('<label>').text('نام ثبت‌شده در گزارش')).append(name));
-    row.append($('<div>').addClass('crew-hours-wrap').append($('<label>').text('ساعت واقعی *')).append(hours).append($('<small>').text(data.worked_hours === null ? 'داده تاریخی نامشخص' : 'حداکثر ۱۲ ساعت')));
+    row.append($('<div>').append($('<label>').attr('for', personPickerId + 'Role').text('سمت')).append(role));
+    row.append($('<div>').addClass('dr-picker').append(
+      $('<label>').attr('for', personPickerId + 'Search').text('نام نفر'),
+      person, personSearch, personSuggestions
+    ));
     row.append(remove);
     $('#crewList').append(row);
+    var personPicker = suggestion(personPickerId, function () {
+      return lookups.persons.map(function (item) {
+        return { id: item.id, label: $.trim(item.first_name + ' ' + item.last_name) };
+      }).concat({
+        id: manualCrewValue, label: 'نیروی موقت / ورود دستی', alwaysVisible: true,
+        inputLabel: !person.val() || person.val() === manualCrewValue ? personSearch.val() : ''
+      });
+    }, function (item) {
+      personSearch.removeAttr('title').attr('placeholder',
+        item && item.id === manualCrewValue ? 'نام و نام خانوادگی' : 'جست‌وجو یا ورود دستی');
+    }, 'شخصی یافت نشد.', manualCrewValue);
+    row.data('personPicker', personPicker);
   }
 
   function releaseImages() { imageUrls.forEach(function (url) { URL.revokeObjectURL(url); }); imageUrls = []; }
@@ -427,7 +458,8 @@
     fetch(API, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({
       action: download ? 'image_download' : 'image_preview', id: reportId, file_id: file.id
     }) }).then(function (response) {
-      if (!response.ok || !/^image\/(jpeg|png)\b/.test(response.headers.get('Content-Type') || '')) {
+      var contentType = (response.headers.get('Content-Type') || '').split(';', 1)[0].trim().toLowerCase();
+      if (!response.ok || (contentType !== 'image/jpeg' && contentType !== 'image/png')) {
         throw new Error('دریافت تصویر انجام نشد. دوباره تلاش کنید.');
       }
       return response.blob();
@@ -484,7 +516,7 @@
     if (savedImages.length - removedImages.size + pendingImages.length + files.length > 8) {
       $('#imageNotice').text('حداکثر ۸ تصویر برای هر گزارش می‌توانید ثبت کنید.'); return;
     }
-    if (files.some(function (file) { return !/\.(jpe?g|png)$/i.test(file.name) || !file.size || file.size > 5242880; })) {
+    if (files.some(function (file) { return !/[.](jpe?g|png)$/i.test(file.name) || !file.size || file.size > 5242880; })) {
       $('#imageNotice').text('تصویر باید JPEG یا PNG و حداکثر ۵ مگابایت باشد.'); return;
     }
     pendingImages = pendingImages.concat(files); renderImages();
@@ -529,8 +561,11 @@
   function openReport(id, readOnly, trigger) {
     if (openingReport || overlay.open) return;
     openingReport = true;
-    resetForm();
-    api('get', { id: id }).done(function (response) {
+    var ready = readOnly ? $.Deferred().resolve() : loadLookups(true);
+    ready.then(function () {
+      resetForm();
+      return api('get', { id: id });
+    }).done(function (response) {
       var r = response.data;
       $('#editId').val(r.id); $('#lockVersion').val(r.lock_version);
       $('#modalTitle').text((readOnly ? 'مشاهده ' : 'ویرایش ') + (r.report_number || 'گزارش حفاری'));
@@ -592,21 +627,39 @@
 
   function collectCrew() {
     var rows = [];
-    $('#crewList .crew-row').each(function () {
-      var row = $(this), name = $.trim(row.find('.crew-name').val());
-      if (name) rows.push({
-        id: row.attr('data-crew-id') || null,
-        role_key: row.find('.crew-role').val(),
-        person_id: row.find('.crew-person').val() || null,
+    for (var element of $('#crewList .crew-row').get()) {
+      var row = $(element);
+      var original = row.data('originalCrew');
+      var selection = row.find('.crew-person').val();
+      var name = $.trim(row.find('.crew-person-search').val());
+      if (!original.id && !name) continue;
+      if (!selection) {
+        $('#modalError').text('شخص را از پیشنهادها انتخاب کنید یا گزینه «نیروی موقت / ورود دستی» را بزنید.').show();
+        row.data('personPicker').invalid();
+        return null;
+      }
+      if (!name) {
+        $('#modalError').text('نام نفر را در ردیف پرسنل وارد کنید.').show();
+        row.data('personPicker').invalid();
+        return null;
+      }
+      var personId = selection === manualCrewValue ? null : selection;
+      var role = row.find('.crew-role').val();
+      var samePerson = original.id && String(original.person_id || '') === String(personId || '')
+        && original.worker_name_snapshot === name;
+      rows.push({
+        id: original.id || null,
+        role_key: role,
+        person_id: personId,
         worker_name_snapshot: name,
-        worked_hours: $.trim(row.find('.crew-hours').val()) || null
+        worked_hours: samePerson ? original.worked_hours : fullShiftHours
       });
-    });
+    }
     return rows;
   }
 
   function value(id) { return $.trim($(id).val()); }
-  function formData() {
+  function formData(crew) {
     var checked = [];
     $('#checklist input:not(.archived-check):checked').each(function () { checked.push($(this).data('key')); });
     return {
@@ -620,7 +673,7 @@
       cement_amount: value('#fCement'), lv_pack: value('#fLvPack'), incoming_equipment: value('#fIncoming'),
       outgoing_equipment: value('#fOutgoing'), checklist_notes: value('#fChecklistNotes'),
       operation_description: value('#fDescription'), issues_suggestions: value('#fIssues'),
-      crew_json: JSON.stringify(collectCrew()), checklist_json: JSON.stringify(checked)
+      crew_json: JSON.stringify(crew), checklist_json: JSON.stringify(checked)
     };
   }
 
@@ -631,7 +684,9 @@
       $('#modalError').text(mineMissing ? 'معدن را از پیشنهادها انتخاب کنید.' : 'گمانه را از پیشنهادها انتخاب کنید.').show();
       (mineMissing ? minePicker : boreholePicker).invalid(); return;
     }
-    var data = formData(), action = data.id ? 'update' : 'create';
+    var crew = collectCrew();
+    if (crew === null) return;
+    var data = formData(crew), action = data.id ? 'update' : 'create';
     if (removedImages.size) data.remove_image_ids_json = JSON.stringify(Array.from(removedImages));
     if (pendingImages.length) {
       var upload = new FormData();

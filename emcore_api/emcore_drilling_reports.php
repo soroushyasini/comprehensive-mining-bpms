@@ -209,7 +209,7 @@ function emcore_drilling_replace_crew($db, $reportId, $crewRows, $isCreate)
         'additional_assistant',
     ];
     $existingStmt = $db->prepare(
-        'SELECT id, role_key, person_id, worker_name_snapshot, worked_hours
+        'SELECT id, person_id, worker_name_snapshot, worked_hours
          FROM emcore_drilling_report_crew WHERE report_id = :report_id'
     );
     $existingStmt->execute([':report_id' => $reportId]);
@@ -219,7 +219,10 @@ function emcore_drilling_replace_crew($db, $reportId, $crewRows, $isCreate)
     }
 
     $personLookup = $db->prepare(
-        'SELECT id, is_active, deleted_at FROM emcore_persons WHERE id = :id LIMIT 1'
+        'SELECT p.id
+         FROM emcore_persons p
+         JOIN emcore_drilling_personnel r ON r.person_id = p.id AND r.removed_at IS NULL
+         WHERE p.id = :id AND p.deleted_at IS NULL AND p.is_active = 1 FOR UPDATE'
     );
     $validated = [];
     $seenIds = [];
@@ -250,11 +253,12 @@ function emcore_drilling_replace_crew($db, $reportId, $crewRows, $isCreate)
                 throw new EmcoreHttpException(422, 'شناسه شخص نامعتبر است', ['crew_index' => $index]);
             }
             $personId = (int)$row['person_id'];
-            $personLookup->execute([':id' => $personId]);
-            $person = $personLookup->fetch();
             $isUnchangedHistoricalPerson = $oldRow !== null && (int)$oldRow['person_id'] === $personId;
-            if (!$person || (($person['deleted_at'] !== null || (int)$person['is_active'] !== 1) && !$isUnchangedHistoricalPerson)) {
-                throw new EmcoreHttpException(422, 'شخص فعال یافت نشد', ['crew_index' => $index]);
+            if (!$isUnchangedHistoricalPerson) {
+                $personLookup->execute([':id' => $personId]);
+                if (!$personLookup->fetchColumn()) {
+                    throw new EmcoreHttpException(422, 'شخص در فهرست فعال پرسنل حفاری نیست.', ['crew_index' => $index]);
+                }
             }
         }
 
@@ -263,7 +267,7 @@ function emcore_drilling_replace_crew($db, $reportId, $crewRows, $isCreate)
             || ($oldRow['person_id'] !== null && (int)$oldRow['person_id'] === $personId)
         );
         $preservesUnknownHistoricalRow = !$isCreate && $oldRow !== null
-            && $oldRow['worked_hours'] === null && $oldRow['role_key'] === $role
+            && $oldRow['worked_hours'] === null
             && $oldRow['worker_name_snapshot'] === $name && $samePerson;
         $workedHours = emcore_drilling_json_decimal(
             isset($row['worked_hours']) ? $row['worked_hours'] : null,
@@ -393,10 +397,11 @@ if ($action === 'lookups') {
          ORDER BY serial_number"
     )->fetchAll();
     $persons = $db->query(
-        "SELECT id, first_name, last_name
-         FROM emcore_persons
-         WHERE deleted_at IS NULL AND is_active = 1
-         ORDER BY last_name, first_name"
+        "SELECT p.id, p.first_name, p.last_name
+         FROM emcore_drilling_personnel r
+         JOIN emcore_persons p ON p.id = r.person_id
+         WHERE r.removed_at IS NULL AND p.deleted_at IS NULL AND p.is_active = 1
+         ORDER BY p.last_name, p.first_name, p.id"
     )->fetchAll();
     $checklist = $db->query(
         "SELECT item_key, item_order, label_fa

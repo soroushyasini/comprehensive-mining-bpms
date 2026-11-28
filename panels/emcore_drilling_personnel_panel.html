@@ -1,0 +1,230 @@
+<link rel="stylesheet" href="/emcore_assets/emcore-ui.css">
+<style>
+  #emcoreDrillingPersonnel { max-width: 960px; margin: 16px auto; padding: clamp(12px, 3vw, 24px); color: #273225; }
+  #emcoreDrillingPersonnel [hidden] { display: none !important; }
+  #emcoreDrillingPersonnel h1 { margin: 0 0 16px; font-size: 1.5rem; }
+  #emcoreDrillingPersonnel .dp-tools, #emcoreDrillingPersonnel .dp-fields {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); gap: 12px; align-items: end;
+  }
+  #emcoreDrillingPersonnel .dp-fields label, #emcoreDrillingPersonnel .dp-tools label { display: grid; gap: 4px; }
+  #emcoreDrillingPersonnel input, #emcoreDrillingPersonnel select, #emcoreDrillingPersonnel button {
+    font: inherit; color: inherit; min-height: 40px; padding: 6px 10px; border: 1px solid #a9b4a3; border-radius: 6px; background: #fff;
+  }
+  #emcoreDrillingPersonnel input, #emcoreDrillingPersonnel select { min-width: 0; width: 100%; box-sizing: border-box; }
+  #emcoreDrillingPersonnel button { cursor: pointer; }
+  #emcoreDrillingPersonnel button:disabled { opacity: .65; cursor: default; }
+  #emcoreDrillingPersonnel .dp-primary { background: #355331; color: #fff; border-color: #355331; }
+  #emcoreDrillingPersonnel .dp-add { padding: 14px; border: 1px solid #cbd5c6; border-radius: 8px; margin-block-end: 16px; background: #f5f8f4; }
+  #emcoreDrillingPersonnel .dp-fields { border: 0; padding: 0; margin: 12px 0 0; min-width: 0; }
+  #emcoreDrillingPersonnel .dp-add summary { cursor: pointer; font-weight: 600; }
+  #emcoreDrillingPersonnel .dp-submit { margin-block-start: 12px; }
+  #emcoreDrillingPersonnel .dp-table { width: 100%; border-collapse: collapse; margin-block-start: 12px; }
+  #emcoreDrillingPersonnel .dp-table th, #emcoreDrillingPersonnel .dp-table td { text-align: start; padding: 8px; border-bottom: 1px solid #dce3d9; }
+  #emcoreDrillingPersonnel .dp-table thead { background: #e9f0e6; }
+  #emcoreDrillingPersonnel .dp-id { color: #4e5c4a; font-size: .875em; }
+  #emcoreDrillingPersonnel .dp-error { color: #8a281d; }
+  #emcoreDrillingPersonnel .dp-empty { padding: 16px 0; color: #4e5c4a; }
+  @media (max-width: 540px) {
+    #emcoreDrillingPersonnel .dp-table th, #emcoreDrillingPersonnel .dp-table td { padding: 6px 4px; }
+    #emcoreDrillingPersonnel td button { padding-inline: 5px; }
+  }
+</style>
+<section id="emcoreDrillingPersonnel" class="emcore-ui" lang="fa" dir="rtl" aria-labelledby="dpTitle">
+  <h1 id="dpTitle">پرسنل حفاری</h1>
+  <details class="dp-add" hidden>
+    <summary>افزودن به فهرست حفاری</summary>
+    <fieldset class="dp-fields" aria-label="اطلاعات شخص">
+        <label>نوع ثبت
+          <select name="mode">
+            <option value="create">شخص جدید</option>
+            <option value="add_existing">شخص موجود</option>
+          </select>
+        </label>
+        <label>نام <input name="first_name" maxlength="100" required></label>
+        <label>نام خانوادگی <input name="last_name" maxlength="100" required></label>
+        <label class="dp-existing" hidden>شناسه شخص در سامانه، در صورت تشابه نام
+          <input name="person_id" type="number" min="1" step="1" dir="ltr">
+        </label>
+    </fieldset>
+    <button type="button" class="dp-primary dp-submit">افزودن</button>
+  </details>
+  <p class="dp-note" role="status" tabindex="-1"></p>
+  <p class="dp-error" role="alert" hidden></p>
+  <div class="dp-list" hidden>
+    <div class="dp-tools">
+      <label>جست‌وجو در فهرست حفاری <input class="dp-search" type="search" autocomplete="off"></label>
+      <label>وضعیت
+        <select class="dp-status">
+          <option value="active">فعال</option>
+          <option value="removed">خارج‌شده</option>
+          <option value="unavailable">پرونده غیرفعال</option>
+          <option value="all">همه اعضا</option>
+        </select>
+      </label>
+    </div>
+    <table class="dp-table" aria-label="فهرست پرسنل حفاری">
+      <thead><tr><th scope="col">نام و نام خانوادگی</th><th scope="col">وضعیت</th><th scope="col">عملیات</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="dp-empty" hidden>موردی در این فهرست پیدا نشد.</p>
+  </div>
+</section>
+<script>
+(function () {
+  'use strict';
+  var root = document.getElementById('emcoreDrillingPersonnel');
+  var fields = root.querySelector('.dp-fields');
+  var submit = root.querySelector('.dp-submit');
+  var addPanel = root.querySelector('.dp-add');
+  var table = root.querySelector('.dp-table');
+  var rowsHost = table.tBodies[0];
+  var note = root.querySelector('.dp-note');
+  var error = root.querySelector('.dp-error');
+  var search = root.querySelector('.dp-search');
+  var filter = root.querySelector('.dp-status');
+  var mode = fields.querySelector('[name=mode]');
+  var firstName = fields.querySelector('[name=first_name]');
+  var lastName = fields.querySelector('[name=last_name]');
+  var personId = fields.querySelector('[name=person_id]');
+  var rows = [];
+  var permissions = {};
+  var token = '';
+  var busy = false;
+  var apiUrl = '/emcore_api/emcore_drilling_personnel.php';
+  var labels = { active: 'فعال', removed: 'خارج‌شده', unavailable: 'پرونده غیرفعال' };
+
+  async function api(action, fields) {
+    var body = new URLSearchParams(fields || {});
+    body.set('action', action);
+    var response = await fetch(apiUrl, { method: 'POST', body: body, headers: { 'X-CSRF-Token': token } });
+    var data;
+    try { data = await response.json(); }
+    catch (cause) { throw new Error('ارتباط با سامانه برقرار نشد.'); }
+    if (!response.ok || !data.success) throw new Error(data.error || 'عملیات انجام نشد.');
+    return data;
+  }
+
+  function status(row) {
+    if (row.removed_at) return 'removed';
+    return Number(row.person_available) === 1 ? 'active' : 'unavailable';
+  }
+
+  function nameKey(value) {
+    var ignored = '_-' + String.fromCharCode(8204, 8205);
+    return value.toLowerCase().replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').split('').filter(function (character) {
+      return character.trim() && !ignored.includes(character);
+    }).join('');
+  }
+
+  function render() {
+    var query = nameKey(search.value);
+    var visible = rows.filter(function (row) {
+      return (filter.value === 'all' || status(row) === filter.value)
+        && (!query || nameKey(row.first_name + ' ' + row.last_name).includes(query) || String(row.person_id) === query);
+    });
+    rowsHost.replaceChildren();
+    visible.forEach(function (row) {
+      var state = status(row);
+      var tr = rowsHost.insertRow();
+      var name = tr.insertCell();
+      name.textContent = row.first_name + ' ' + row.last_name;
+      var id = document.createElement('div');
+      id.className = 'dp-id';
+      id.textContent = 'شناسه ' + Number(row.person_id).toLocaleString('fa-IR');
+      name.appendChild(id);
+      tr.insertCell().textContent = labels[state];
+      var actions = tr.insertCell();
+      var restore = state === 'removed';
+      if (restore ? Number(permissions.can_create) === 1 && Number(row.person_available) === 1 : Number(permissions.can_delete) === 1) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = restore ? 'بازگرداندن' : 'خارج کردن از فهرست';
+        button.disabled = busy;
+        button.addEventListener('click', function () {
+          if (busy) return;
+          if (!restore && !window.confirm('«' + row.first_name + ' ' + row.last_name + '» از فهرست حفاری خارج شود؟')) return;
+          mutate(restore ? 'restore' : 'remove', { person_id: row.person_id });
+        });
+        actions.appendChild(button);
+      }
+    });
+    table.hidden = visible.length === 0;
+    root.querySelector('.dp-empty').hidden = visible.length !== 0;
+  }
+
+  async function load() {
+    var response = await api('list');
+    rows = response.data;
+    token = response.csrf_token;
+    permissions = response.permissions;
+    addPanel.hidden = Number(permissions.can_create) !== 1;
+    root.querySelector('.dp-list').hidden = false;
+    render();
+  }
+
+  function showError(message) {
+    error.textContent = message;
+    error.hidden = !message;
+  }
+
+  function changeMode() {
+    var existing = mode.value === 'add_existing';
+    root.querySelector('.dp-existing').hidden = !existing;
+    personId.disabled = !existing;
+  }
+
+  async function mutate(action, fields) {
+    if (busy) return;
+    busy = true;
+    showError('');
+    note.textContent = '';
+    submit.disabled = true;
+    render();
+    try {
+      await api(action, fields);
+      if (action === 'create' || action === 'add_existing') {
+        firstName.value = '';
+        lastName.value = '';
+        personId.value = '';
+        mode.value = 'create';
+        changeMode();
+        addPanel.open = false;
+      }
+      filter.value = action === 'remove' ? 'removed' : 'active';
+      search.value = '';
+      note.textContent = action === 'remove' ? 'شخص از فهرست حفاری خارج شد.' : 'شخص به فهرست فعال حفاری اضافه شد.';
+      note.focus();
+      try { await load(); }
+      catch (cause) { showError('تغییر ثبت شد. برای به‌روزرسانی فهرست، صفحه را دوباره باز کنید.'); }
+    } catch (cause) {
+      showError(cause.message);
+    } finally {
+      busy = false;
+      submit.disabled = false;
+      render();
+    }
+  }
+
+  function addPerson() {
+    if (![firstName, lastName, personId].every(function (input) { return input.reportValidity(); })) return;
+    mutate(mode.value, {
+      first_name: firstName.value, last_name: lastName.value, person_id: personId.disabled ? '' : personId.value
+    });
+  }
+
+  mode.addEventListener('change', changeMode);
+  submit.addEventListener('click', addPerson);
+  fields.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter' && event.target.tagName === 'INPUT' && !event.isComposing) {
+      event.preventDefault();
+      event.stopPropagation();
+      addPerson();
+    }
+  });
+  search.addEventListener('input', render);
+  filter.addEventListener('change', render);
+  changeMode();
+  note.textContent = 'در حال بارگذاری فهرست…';
+  load().catch(function (cause) { showError(cause.message); }).finally(function () { note.textContent = ''; });
+})();
+</script>

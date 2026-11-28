@@ -161,7 +161,42 @@ async function run() {
   const retainedImage = (await getPhotos())[0].id;
   await admin(reports, 'delete', { id: photoReport.id, lock_version: photoUpdated.lock_version });
   await admin(reports, 'image_preview', { id: photoReport.id, file_id: retainedImage }, 404);
-  console.log('Borehole sorting and drilling report image integration checks passed.');
+
+  const personnel = 'emcore_drilling_personnel';
+  const existingPerson = { person_id: 43, first_name: 'پرهام', last_name: 'بيرون فهرست' };
+  await anonymous(personnel, 'list', {}, 401);
+  await reader(personnel, 'list', {}, 403);
+  await admin(personnel, 'list');
+  await admin(personnel, 'add_existing', existingPerson, 403, false);
+  const hasPerson = async (id) => (await admin(reports, 'lookups')).data.persons.some((row) => Number(row.id) === id);
+  assert.equal(await hasPerson(43), false);
+  await admin(personnel, 'add_existing', { ...existingPerson, last_name: 'شخص دیگر' }, 404);
+  const newPerson = { first_name: 'آزمون حفاری', last_name: boreholeCode };
+  const createdPerson = await admin(personnel, 'create', newPerson, 201);
+  await admin(personnel, 'create', newPerson, 409);
+  assert.ok(await hasPerson(createdPerson.person_id));
+  await admin(personnel, 'add_existing', { first_name: existingPerson.first_name, last_name: existingPerson.last_name });
+  assert.ok(await hasPerson(43));
+  const assignment = { person_id: 43, role_key: 'worker', worker_name_snapshot: 'پرهام بیرون‌فهرست', worked_hours: 12 };
+  const staffed = { ...report, borehole_id: other.id, crew_json: JSON.stringify([assignment]) };
+  const staffedReport = await admin(reports, 'create', staffed, 201);
+  const personReport = async () => (await admin(reports, 'get', { id: staffedReport.id })).data;
+  const recordedCrew = (await personReport()).crew[0];
+  await admin(personnel, 'remove', { person_id: 43 });
+  await admin(personnel, 'remove', { person_id: 43 });
+  assert.equal(await hasPerson(43), false);
+  assert.ok((await admin(personnel, 'list')).data.find((row) => Number(row.person_id) === 43).removed_at);
+  await admin(reports, 'create', staffed, 422);
+  const updatedCrew = { ...assignment, id: recordedCrew.id };
+  await admin(reports, 'update', { ...staffed, id: staffedReport.id, lock_version: 1, crew_json: JSON.stringify([updatedCrew]) });
+  assert.equal(Number((await personReport()).crew[0].person_id), 43);
+  await admin(personnel, 'restore', { person_id: 43 });
+  assert.ok(await hasPerson(43));
+  await admin(personnel, 'remove', { person_id: 43 });
+  const rosterAudit = (await admin('emcore_audit_log_api', 'list', { module_key: 'drilling_personnel' })).data;
+  assert.deepEqual(rosterAudit.filter((row) => Number(row.entity_id) === 43).slice(0, 4).map((row) => row.action),
+    ['delete', 'update', 'delete', 'create']);
+  console.log('Borehole, drilling report images, and drilling personnel integration checks passed.');
 }
 
 run().catch((error) => { console.error(error); process.exitCode = 1; });

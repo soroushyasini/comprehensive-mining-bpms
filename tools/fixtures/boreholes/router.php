@@ -21,6 +21,12 @@ if ($path === '/reports-panel') {
     echo str_replace('<script src="/emcore_assets/emcore-ui.js">', '<script src="/fixture-jquery.js"></script><script src="/emcore_assets/emcore-ui.js">', $panel);
     exit;
 }
+if ($path === '/personnel-panel') {
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">';
+    readfile($root . '/panels/emcore_drilling_personnel_panel.html');
+    exit;
+}
 if ($path === '/fixture-jquery.js' && is_file(getenv('EMCORE_FIXTURE_JQUERY') ?: '')) {
     header('Content-Type: application/javascript');
     readfile(getenv('EMCORE_FIXTURE_JQUERY'));
@@ -33,7 +39,7 @@ if (preg_match('~^/emcore_assets/(emcore-ui\.(?:js|css)|drilling-reports\.css|fo
     exit;
 }
 $allowed = ['/emcore_api/emcore_boreholes.php', '/emcore_api/emcore_drilling_reports.php',
-    '/emcore_api/emcore_drilling_analytics.php', '/emcore_api/emcore_audit_log_api.php'];
+    '/emcore_api/emcore_drilling_analytics.php', '/emcore_api/emcore_drilling_personnel.php', '/emcore_api/emcore_audit_log_api.php'];
 if (!in_array($path, $allowed, true)) {
     http_response_code(404);
     exit;

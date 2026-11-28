@@ -58,14 +58,28 @@ function checkPanel(source, label) {
 const migration = read('database/migrations/009_emcore_drilling_analytics_and_worked_hours.sql');
 const reportsApi = read('emcore_api/emcore_drilling_reports.php');
 const analyticsApi = read('emcore_api/emcore_drilling_analytics.php');
+const personnelApi = read('emcore_api/emcore_drilling_personnel.php');
 const reportsPanel = read('panels/emcore_drilling_reports_panel.html');
 const analyticsPanel = read('panels/emcore_drilling_analytics_panel.html');
+const personnelPanel = read('panels/emcore_drilling_personnel_panel.html');
 const docs = read('docs/DRILLING_ANALYTICS.md');
 
 checkPhpDelimiters(reportsApi, 'drilling reports API');
 checkPhpDelimiters(analyticsApi, 'drilling analytics API');
+checkPhpDelimiters(personnelApi, 'drilling personnel API');
 checkPanel(reportsPanel, 'drilling reports panel');
 checkPanel(analyticsPanel, 'drilling analytics panel');
+checkPanel(personnelPanel, 'drilling personnel panel');
+
+// Exercise the WebControls with one level of backslash escaping lost in the designer JSON.
+for (const [label, panel] of [['reports', reportsPanel], ['personnel', personnelPanel]]) {
+  const designerResponse = JSON.stringify({ content: panel }).replaceAll('\\\\', '\\');
+  try {
+    if (JSON.parse(designerResponse).content !== panel) failures.push(label + ' WebControl changes when JSON backslashes are unescaped');
+  } catch (error) {
+    failures.push(label + ' WebControl fails JSON parsing when backslashes are unescaped: ' + error.message);
+  }
+}
 
 requireText(migration, 'ADD COLUMN worked_hours DECIMAL(5,2) NULL', 'worked-hours schema is missing');
 requireText(migration, 'ADD COLUMN lock_version INT UNSIGNED NOT NULL DEFAULT 1', 'optimistic-lock schema is missing');
@@ -108,7 +122,8 @@ requireText(analyticsApi, "'first_start_depth'", 'progression does not disclose 
 requireText(analyticsApi, "'latest_end_depth'", 'progression does not return latest physical ending depth');
 requireText(analyticsApi, 'negative_drill_reports', 'progression does not disclose negative legacy drilling values');
 
-requireText(reportsPanel, 'crew-hours', 'report panel lacks worked-hours input');
+requireText(reportsPanel, "var fullShiftHours = '12';", 'report panel lacks the full-shift default');
+requireText(reportsPanel, 'worked_hours: samePerson ? original.worked_hours : fullShiftHours', 'report panel does not preserve hours or send the full-shift default');
 requireText(reportsPanel, 'lock_version', 'report panel does not send the edit version');
 requireText(reportsPanel, 'openView', 'report panel lacks read-only detail mode');
 requireText(analyticsPanel, "var API = '/emcore_api/emcore_drilling_analytics.php'", 'analytics panel API URL is wrong');

@@ -10,6 +10,7 @@ These are the deployable Panel WebControl files corresponding to the secured API
 | `emcore_mine_technical_managers_panel.html` | `/emcore_api/emcore_mine_technical_managers.php` | `mine_technical_managers` |
 | `emcore_boreholes_panel.html` | `/emcore_api/emcore_boreholes.php` | `boreholes` |
 | `emcore_drilling_reports_panel.html` | `/emcore_api/emcore_drilling_reports.php` | `drilling_daily_reports` |
+| `emcore_drilling_personnel_panel.html` | `/emcore_api/emcore_drilling_personnel.php` | `drilling_personnel` |
 | `emcore_drilling_analytics_panel.html` | `/emcore_api/emcore_drilling_analytics.php` | `drilling_daily_reports` |
 | `emcore_visitor_log_panel.html` | `/emcore_api/emcore_visitor_log.php` | `visitor_log` |
 | `emcore_trade_documents_panel.html` | `/emcore_api/emcore_trade_documents.php` | `trade_documents` |

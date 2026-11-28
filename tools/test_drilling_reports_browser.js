@@ -51,6 +51,9 @@ async function run() {
     await page.getByRole('button', { name: 'تغییر جهت مرتب‌سازی، صعودی' }).click();
     await page.getByRole('button', { name: 'تغییر جهت مرتب‌سازی، نزولی' }).waitFor();
 
+    await api('drilling_personnel', 'list');
+    await api('drilling_personnel', 'add_existing', { person_id: 41, first_name: 'آرش', last_name: 'نیک‌پی' });
+    await api('drilling_personnel', 'add_existing', { person_id: 42, first_name: 'بهار', last_name: 'میرزایی' });
     const reportLookups = await api('drilling_reports', 'lookups');
     await page.goto(new URL('/reports-panel', base).href);
     const add = page.getByRole('button', { name: 'گزارش جدید' });
@@ -100,6 +103,33 @@ async function run() {
     await dialog.getByLabel('دستگاه حفاری *', { exact: true }).selectOption(String(reportLookups.data.rigs[0].id));
     await dialog.getByLabel('تاریخ شمسی *', { exact: true }).fill('1403/01/02');
     await dialog.getByLabel('شرح عملیات حفاری').fill(code);
+    await dialog.getByRole('button', { name: 'افزودن نفر' }).click();
+    const registeredCrew = dialog.locator('.crew-row').nth(0);
+    const person = registeredCrew.getByRole('combobox', { name: 'نام نفر' });
+    await person.fill('نيك پ');
+    await person.press('ArrowDown');
+    await person.press('Enter');
+    assert.equal(await person.inputValue(), 'آرش نیک‌پی');
+    await registeredCrew.getByLabel('سمت', { exact: true }).selectOption('driller');
+    assert.equal(await registeredCrew.locator('input:visible').count(), 1);
+
+    await dialog.getByRole('button', { name: 'افزودن نفر' }).click();
+    const manualCrew = dialog.locator('.crew-row').nth(1);
+    const manualName = manualCrew.getByRole('combobox', { name: 'نام نفر' });
+    await manualName.fill('نیروی آزمون');
+    await manualCrew.getByRole('option', { name: 'نیروی موقت / ورود دستی' }).click();
+    assert.equal(await manualName.inputValue(), 'نیروی آزمون');
+    await manualName.fill('نیروی آزمون دوم');
+    await manualCrew.getByLabel('سمت', { exact: true }).selectOption('guard');
+
+    await person.fill('میرزا');
+    await save.click();
+    await dialog.getByRole('alert').getByText('شخص را از پیشنهادها انتخاب کنید', { exact: false }).waitFor();
+    assert.equal(await person.getAttribute('aria-invalid'), 'true');
+    await registeredCrew.getByRole('option', { name: 'بهار میرزایی' }).click();
+    assert.equal(await person.inputValue(), 'بهار میرزایی');
+    assert.equal(await manualName.inputValue(), 'نیروی آزمون دوم');
+
     const photoInput = dialog.getByLabel('انتخاب تصاویر');
     await photoInput.setInputFiles([photo('good.png'), photo('broken.png', png.subarray(0, png.length - 7))]);
     await save.click();
@@ -114,7 +144,17 @@ async function run() {
 
     await page.getByLabel('جست‌وجو').fill(code);
     await page.getByRole('button', { name: 'اعمال فیلتر' }).click();
+    const reportRow = page.locator('#tableHost tr[data-report-id]');
+    const reportId = await reportRow.getAttribute('data-report-id');
+    const saved = await api('drilling_reports', 'get', { id: reportId });
+    assert.deepEqual(saved.data.crew.map(row => [row.worker_name_snapshot, row.person_id == null ? null : Number(row.person_id), Number(row.worked_hours)]), [
+      ['بهار میرزایی', 42, 12], ['نیروی آزمون دوم', null, 12]
+    ]);
     await page.getByRole('button', { name: 'ویرایش', exact: true }).click();
+    assert.equal(await person.inputValue(), 'بهار میرزایی');
+    assert.equal(await registeredCrew.getByLabel('سمت', { exact: true }).inputValue(), 'driller');
+    assert.equal(await manualName.inputValue(), 'نیروی آزمون دوم');
+    assert.equal(await manualCrew.getByLabel('سمت', { exact: true }).inputValue(), 'guard');
     assert.equal(await borehole.inputValue(), code + '-A — غیرفعال');
     await dialog.locator('.report-image').filter({ hasText: 'good.png' }).getByRole('button', { name: 'برداشتن' }).click();
     await save.click(); await dialog.waitFor({ state: 'hidden' });
