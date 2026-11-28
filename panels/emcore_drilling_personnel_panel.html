@@ -34,6 +34,7 @@
   #emcoreDrillingPersonnel .dp-add[open] .dp-add-arrow { transform: rotate(225deg); }
   #emcoreDrillingPersonnel .dp-add-body { padding: 14px; }
   #emcoreDrillingPersonnel .dp-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+  #emcoreDrillingPersonnel .dp-mode-help { grid-column: 1 / -1; margin: 0; color: #4e5c4a; }
   #emcoreDrillingPersonnel .dp-submit { margin-block-start: 12px; }
   #emcoreDrillingPersonnel .dp-table { width: 100%; border-collapse: collapse; margin-block-start: 12px; }
   #emcoreDrillingPersonnel .dp-table th, #emcoreDrillingPersonnel .dp-table td { text-align: start; padding: 8px; border-bottom: 1px solid #dce3d9; }
@@ -56,19 +57,20 @@
     </summary>
     <div class="dp-add-body">
       <fieldset class="dp-fields" aria-label="اطلاعات شخص">
-        <label>نوع ثبت
+        <label>روش افزودن
           <select name="mode">
-            <option value="create">شخص جدید</option>
-            <option value="add_existing">شخص موجود</option>
+            <option value="create">ثبت شخص جدید در سامانه</option>
+            <option value="add_existing">افزودن شخص موجود در سامانه</option>
           </select>
         </label>
         <label>نام <input name="first_name" maxlength="100" required></label>
         <label>نام خانوادگی <input name="last_name" maxlength="100" required></label>
-        <label class="dp-existing" hidden>شناسه شخص در سامانه، در صورت تشابه نام
+        <label class="dp-existing" hidden>شناسه شخص (فقط در صورت تشابه نام)
           <input name="person_id" type="number" min="1" step="1" dir="ltr">
         </label>
+        <p id="dpExistingHelp" class="dp-existing dp-mode-help" hidden>نام و نام خانوادگی را مطابق پرونده شخص وارد کنید. اگر سامانه چند نفر با همین نام پیدا کرد، شناسه را از مسئول پرونده اشخاص بگیرید.</p>
       </fieldset>
-      <button type="button" class="dp-primary dp-submit">افزودن</button>
+      <button type="button" class="dp-primary dp-submit">ثبت و افزودن به حفاری</button>
     </div>
   </details>
   <p class="dp-note" role="status" tabindex="-1"></p>
@@ -192,8 +194,11 @@
 
   function changeMode() {
     var existing = mode.value === 'add_existing';
-    root.querySelector('.dp-existing').hidden = !existing;
+    root.querySelectorAll('.dp-existing').forEach(function (element) { element.hidden = !existing; });
     personId.disabled = !existing;
+    if (existing) mode.setAttribute('aria-describedby', 'dpExistingHelp');
+    else mode.removeAttribute('aria-describedby');
+    submit.textContent = existing ? 'افزودن به فهرست حفاری' : 'ثبت و افزودن به حفاری';
   }
 
   async function mutate(action, fields) {
