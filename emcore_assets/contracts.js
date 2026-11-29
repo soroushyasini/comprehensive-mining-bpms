@@ -19,6 +19,7 @@
     let widgets = [], formSaving = false, advancedFiltersOpen = false, candidatesOpen = false;
     let lastListFocus = null, storageReady=false, historyCategory=null, dialogEpoch=0, pendingUploads=null;
     let reminderMode='open',reminderFilters={state:'open'};
+    let statementId=null;
     const status = {
         unknown:'نامشخص', draft:'پیش‌نویس', awaiting_signature:'در انتظار امضا', active:'فعال', suspended:'تعلیق‌شده',
         terminated:'خاتمه‌یافته', closed:'بسته‌شده', unsigned:'بدون امضا', partial:'امضای ناقص', signed:'امضای کامل',
@@ -30,7 +31,9 @@
         fixed:'ثابت', unit_rate:'نرخ واحد', ceiling:'سقف تعهد', ours:'خودی', other:'طرف مقابل / سایر',
         company:'شرکت', person:'شخص', manual:'ثبت دستی', main:'قرارداد اصلی', amendment:'الحاقیه یا تمدید',
         attachment:'پیوست', payment:'مدرک پرداخت', guarantee:'تضمین', correspondence:'مکاتبه', identity:'مدرک هویتی',
-        minutes:'صورت‌جلسه', reference:'مرجع', obligation:'تعهد', insurance:'بیمه', fulfilled:'انجام‌شده', released:'آزاد شده',
+        minutes:'صورت‌جلسه', report:'گزارش', reference:'مرجع', obligation:'تعهد', insurance:'بیمه', fulfilled:'انجام‌شده', released:'آزاد شده',
+        submission:'ارسال', revision:'ارسال اصلاحیه', supervisor:'نتیجهٔ ناظر', employer:'پاسخ کارفرما', note:'یادداشت یا اصلاح ثبت',
+        approved:'تأیید شد', returned:'برگشت برای اصلاح', rejected:'رد شد', recorded:'طبق توضیح',
         end:'پایان قرارداد', notice:'مهلت اخطار', action:'اقدام', imported:'واردشده', blocked:'مسدود', ready:'آماده',
         quarantine:'قرنطینه', container:'فایل آرشیو', ungrouped:'بدون پرونده',
         IRR:'ریال', IRT:'تومان', USD:'دلار آمریکا', EUR:'یورو'
@@ -102,9 +105,9 @@
         return $('<div class="ct-section-head">').append(heading(title),actions);
     }
     function badge(key, text) {
-        const tone = ['verified','active','current','imported','done'].includes(key) ? 'positive'
-            : ['provisional','needs_review','today','upcoming','quarantine'].includes(key) ? 'attention'
-            : ['overdue','expired','blocked','deleted'].includes(key) ? 'danger' : 'neutral';
+        const tone = ['verified','active','current','imported','done','approved'].includes(key) ? 'positive'
+            : ['provisional','needs_review','today','upcoming','quarantine','returned'].includes(key) ? 'attention'
+            : ['overdue','expired','blocked','deleted','rejected'].includes(key) ? 'danger' : 'neutral';
         return $('<span class="ct-badge">').attr('data-tone',tone).text(text || value(key,true));
     }
     function bidi(text, direction='ltr') {
@@ -286,8 +289,10 @@
         form[0].submit();
         form.remove();
     }
-    function navigate(page,id) {
+    function navigate(page,id,section=null,statement=null) {
         if (page === 'case' && String(caseId) !== String(id)){tab = 'documents';historyCategory=null;}
+        if(section)tab=section;
+        statementId=statement;
         active = page; caseId = id || null;
         if (page === 'mine' || page === 'actions') actionOffset = 0;
         message('');
@@ -397,7 +402,7 @@
         const opening=caseId;
         openDialog('افزودن مدارک',trigger);
         const upload=fileInput(true);
-        const form=fieldsForm([['role_code','select',opts('main draft amendment correspondence payment guarantee minutes attachment reference other'),true,'نوع مدارک']],{role_code:'other'});
+        const form=fieldsForm([['role_code','select',opts('main draft amendment correspondence payment guarantee minutes report attachment reference other'),true,'نوع مدارک']],{role_code:'other'});
         form.prepend(paragraph('هر فایل یک مدرک مستقل می‌شود. برای اسکن تازهٔ یک مدرک موجود، از «نسخهٔ جدید» استفاده کنید.').addClass('ct-field-note')).append(upload.host);
         box.append(queueEditor(form,upload.input,async values=>values,(values,file)=>({contract_id:opening,role_code:values.role_code}),()=>render()));
     }
@@ -457,8 +462,8 @@
         return $('<details class="ct-disclosure">').prop('open',opened)
             .append($('<summary>').text(title),$('<div class="ct-disclosure-content">').append(content));
     }
-    function contractEditor(row,trigger) {
-        openDialog(row ? 'ویرایش مشخصات' : 'ثبت قرارداد',trigger);
+    function contractEditor(row,trigger,parent=null) {
+        openDialog(row ? 'ویرایش مشخصات' : parent ? 'ثبت قرارداد فرزند' : 'ثبت قرارداد',trigger);
         const form=$('<form class="ct-contract-form">');
         const requestId=UI.requestId();
         if (row) {
@@ -467,13 +472,15 @@
             form.append(disclosure('اطلاعات تکمیلی',fieldGrid(extra,row)));
             form[0].addEventListener('invalid',event=>{const group=event.target.closest('details');if(group)group.open=true;},true);
         } else {
+            if (parent) form.append(paragraph('قرارداد مادر · '+parent.title).addClass('ct-field-note'));
             form.append(paragraph('برای شروع، عنوان کافی است. مدارک و اطلاعات دیگر را بعداً هم می‌توانید اضافه کنید.').addClass('ct-field-note'),
                 fieldGrid([mainSpecs[0],mainSpecs[1],mainSpecs[2]],{}));
             if(caps.can_update) form.append(field(['counterparty_name','text',[],false,'طرف قرارداد (اختیاری)'],''),
                 paragraph('نام واردشده به‌عنوان طرف موقت پرونده ثبت می‌شود. انتخاب شخص یا شرکت از اطلاعات پایه، در مشخصات پرونده ممکن است.').addClass('ct-field-note'));
         }
         box.append(submit(form,async values=>{
-            const response=await write(row?'update':'create',row?{...values,contract_id:row.id,lock_version:row.lock_version}:{...values,request_id:requestId});
+            const response=await write(row?'update':'create',row?{...values,contract_id:row.id,lock_version:row.lock_version}
+                :{...values,request_id:requestId,...(parent?{parent_id:parent.id}:{})});
             if(!row){active='case';tab='documents';caseId=response.data.id;historyCategory=null;}
             if(values.contract_type && !lookups.contract_types.includes(values.contract_type))lookups.contract_types.push(values.contract_type);
         }));
@@ -748,7 +755,7 @@
     }
     async function documentsView(target,offset=0) {
         const result=await get('document_list',{contract_id:caseId,offset});
-        const specs=[['title','text',[],true],['role_code','select',opts('main draft amendment attachment payment guarantee correspondence identity minutes reference other'),true],['signature_status','select',opts('unknown unsigned partial signed'),true]];
+        const specs=[['title','text',[],true],['role_code','select',opts('main draft amendment attachment payment guarantee correspondence identity minutes report reference other'),true],['signature_status','select',opts('unknown unsigned partial signed'),true]];
         target.append(sectionHead('مدارک پرونده',toolbar(caps.can_update&&iconButton('افزودن مدارک',addDocuments,'plus','ec-primary').prop('disabled',!storageReady),
             caps.can_update&&menu('بیشتر',[
                 ['ثبت مشخصات مدرک بدون فایل',t=>editor('ثبت مدرک بدون فایل',specs,{role_code:'main',signature_status:'unknown'},'document_create',{contract_id:caseId},t)],
@@ -775,11 +782,11 @@
         pager(target,offset,result.more,position=>render(position));
         target.append(paragraph('هر فایل در «افزودن مدارک» یک مدرک مستقل است؛ «نسخهٔ جدید» برای اسکن تازهٔ همان مدرک است.').addClass('ct-library-note'));
     }
-    async function actionEditor(row,trigger) {
+    async function actionEditor(row,trigger,preset={}) {
         const documents=await getChoices('document_list',{contract_id:caseId});
         openDialog(row?'ویرایش یادآوری':'افزودن یادآوری',trigger);
         const form=fieldsForm([['title','text',[],true,'عنوان یادآوری'],['category_id','select',categoryOptions(row),true],
-            ['due_fa','date'],['owner_uid','participant',[],true]],row||{owner_uid:caseData.contract.owner_uid});
+            ['due_fa','date'],['owner_uid','participant',[],true]],row||{owner_uid:caseData.contract.owner_uid,...preset});
         form.append(disclosure('جزئیات بیشتر',fieldGrid([['description','area'],['priority','select',opts('low normal high'),true],
             ['status','select',opts('open in_progress cancelled'),true],['document_id','select',names(documents)],
             ['amendment_id','select',linkedOptions('amendments')],['obligation_id','select',linkedOptions('obligations')]],row||{priority:'normal',status:'open'})));
@@ -999,15 +1006,227 @@
         ])));
         pager(target,evidenceOffset,evidence.more,position=>render(0,position));
     }
+    function archivePicker(specs,action,scope,caption,select) {
+        const controls=fieldGrid(specs,{});
+        const results=$('<div class="ct-picker-results" aria-live="polite">');
+        let searchVersion=0;
+        const search=async()=>{
+            const searched=++searchVersion;
+            results.empty().text('در حال جست‌وجو…');
+            const query={};
+            controls.find('[name]').each(function(){query[this.name]=this.value.trim();});
+            try {
+                const data=await get(action,{...scope,...query});
+                if(searched!==searchVersion)return;
+                results.empty().append(data.items.length ? data.items.map(item=>
+                    button(caption(item),()=>{
+                        searchVersion++;
+                        select(item);
+                        results.empty();
+                    },'ct-text-link').attr('dir','auto')) : paragraph('موردی پیدا نشد.'));
+            } catch(err) {
+                if(searched===searchVersion)results.empty().text(errorText(err));
+            }
+        };
+        controls.on('keydown','input',event=>{if(event.key==='Enter'){event.preventDefault();search();}});
+        return $('<div class="ct-archive-picker">').append(controls,button('جست‌وجو',search,'ct-soft'),results);
+    }
+    function parentEditor(row,relationship,trigger) {
+        const params={contract_id:row.id,lock_version:row.lock_version};
+        openDialog(relationship.parent?'تغییر قرارداد مادر':'انتخاب قرارداد مادر',trigger);
+        const chosen=$('<p role="status">');
+        const form=$('<form>').append(chosen);
+        let parentId=null;
+        box.append(paragraph('قرارداد مادر را با عنوان، شمارهٔ رسمی یا کد داخلی پیدا کنید.').addClass('ct-field-note'),
+            archivePicker([['search','search',[],true,'عنوان، شماره یا کد داخلی']], 'parent_candidates',{contract_id:row.id},
+                item=>item.title+' · '+(item.official_number||code(item.id)),item=>{
+                    parentId=item.id;
+                    chosen.text('قرارداد مادر · '+item.title);
+                    form.prop('hidden',false).find('button[type=submit]').trigger('focus');
+                }),submit(form.prop('hidden',true),()=>write('relationship_set',{...params,parent_id:parentId})));
+    }
+    function relationshipsView(target,detail,offset) {
+        const row=detail.contract;
+        const relationship=detail.relationships;
+        const actions=toolbar();
+        const section=$('<section class="ct-related">').append(sectionHead('رابطهٔ قراردادها',actions));
+        if (relationship.parent) {
+            section.append(paragraph('قرارداد مادر'),caseLink(relationship.parent.id,relationship.parent.title));
+            if (caps.can_update) actions.append(button('تغییر قرارداد مادر',t=>parentEditor(row,relationship,t)),
+                button('برداشتن رابطه',t=>{
+                    openDialog('برداشتن رابطه با قرارداد مادر',t);
+                    box.append(paragraph('صورت‌وضعیت‌ها و مدارک در این پرونده می‌مانند.'),
+                        submit($('<form>'),()=>write('relationship_set',{...caseParams(),parent_id:null}),'برداشتن رابطه'));
+                }));
+        } else {
+            if (caps.can_create&&caps.can_update) actions.append(button('ثبت قرارداد فرزند',t=>contractEditor(null,t,row),'ct-soft'));
+            if (caps.can_update&&!relationship.has_children) actions.append(button('انتخاب قرارداد مادر',t=>parentEditor(row,relationship,t)));
+            if (relationship.has_children) {
+                return get('child_list',{contract_id:row.id,offset}).then(result=>{
+                    section.append(table(['قرارداد فرزند','پیمانکار','تاریخ پایان'],result.items.map(child=>[
+                        caseLink(child.id,child.title),value(child.contractor),bidi(child.ends_fa?UI.persianDigits(child.ends_fa):null)
+                    ]),{name:'قراردادهای فرزند'}));
+                    pager(section,offset,result.more,position=>render(position));
+                    target.append(section);
+                });
+            }
+            section.append(paragraph('رابطه‌ای ثبت نشده است.').addClass('ct-field-note'));
+        }
+        target.append(section);
+    }
+    function statementEditor(row,trigger) {
+        const id=caseId;
+        const specs=[['number','text',[],true,'شمارهٔ صورت‌وضعیت'],['title','text',[],false],['period_from_fa','date',[],false,'آغاز بازه'],
+            ['period_to_fa','date',[],false,'پایان بازه'],['amount'],['currency','text',[],false,'واحد پول (مانند IRR یا IRT)']];
+        openDialog(row?'ویرایش صورت‌وضعیت':'ثبت صورت‌وضعیت',trigger);
+        const requestId=UI.requestId();
+        box.append(submit(fieldsForm(specs,row||{}),async fields=>{
+            const result=await write(row?'statement_update':'statement_create',{...fields,contract_id:id,request_id:requestId,
+                ...(row?{statement_id:row.id,lock_version:row.lock_version}:{})});
+            statementId=result.data.id;
+        }));
+    }
+    const letterCaption=row=>[row.subject,row.registry_number,row.incoming_number,row.date].filter(Boolean).join(' · ')||'نامهٔ بایگانی‌شده';
+    function letterPicker(id,select) {
+        return archivePicker([
+            ['by','select',[['registry_number','شمارهٔ دبیرخانه'],['incoming_number','شمارهٔ اصل نامهٔ وارده'],['subject','موضوع']],true,'جست‌وجو با'],
+            ['term','search',[],false,'شماره یا موضوع نامه']
+        ],'letter_search',{contract_id:id},letterCaption,select).find('select').val('registry_number').end();
+    }
+    function letterButton(id,payload) {
+        return button('مشاهدهٔ نامه',async t=>{
+            const item=await get('letter_open',{contract_id:id,...payload});
+            const path=new URL(item.path,location.origin);
+            if(path.origin!==location.origin)throw new Error('مسیر نمایش نامه معتبر نیست.');
+            openDialog('نامهٔ سامانهٔ مکاتبات',t).append(paragraph(letterCaption(item)),
+                $('<a class="ec-btn ec-primary" target="_blank" rel="noopener noreferrer">').attr('href',path.href).text('بازکردن در مکاتبات'));
+        },'ct-text-link');
+    }
+    function letterEditor(id,trigger) {
+        openDialog('پیوند نامه از مکاتبات',trigger);
+        const selected=$('<p role="status">');
+        const form=$('<form>').append(selected);
+        const requestId=UI.requestId();
+        let letterId=null;
+        box.append(letterPicker(id,item=>{
+            letterId=item.id;
+            selected.text(letterCaption(item));
+            form.prop('hidden',false).find('button[type=submit]').trigger('focus');
+        }),submit(form.prop('hidden',true),()=>write('letter_link',{contract_id:id,letter_id:letterId,request_id:requestId})));
+    }
+    async function lettersView(target,id,offset) {
+        target.append(sectionHead('نامه‌های مرتبط',caps.can_update&&lookups.automation_enabled&&
+            button('انتخاب از مکاتبات',t=>letterEditor(id,t),'ec-primary')));
+        if (!lookups.automation_enabled) {
+            target.append(emptyState('اتصال به سامانهٔ مکاتبات در این نصب فعال نیست.','نسخهٔ بایگانی نامه را می‌توانید در تب مدارک با نوع «مکاتبه» ثبت یا پیدا کنید.'));
+            return;
+        }
+        const result=await get('letter_list',{contract_id:id,offset});
+        target.append(table(['موضوع','شمارهٔ دبیرخانه','شمارهٔ وارده','تاریخ','مشاهده'],result.items.map(item=>[
+            item.subject,bidi(item.registry_number,'auto'),bidi(item.incoming_number,'auto'),bidi(item.date,'auto'),
+            toolbar(letterButton(id,{id:item.id}),caps.can_update&&button('برداشتن پیوند',t=>
+                askReason('برداشتن پیوند نامه','letter_unlink',{contract_id:id,id:item.id},t),'ct-text-link'))
+        ]),{name:'نامه‌های مرتبط',emptyTitle:'نامه‌ای برای نمایش در این صفحه نیست.'}));
+        pager(target,offset,result.more,position=>render(position));
+    }
+    async function statementEventEditor(row,trigger) {
+        const id=caseId;
+        const versions=await caseVersions();
+        if(String(id)!==String(caseId))return;
+        openDialog('ثبت رویداد صورت‌وضعیت',trigger);
+        const outcome=field(['outcome','select',opts('approved returned rejected recorded'),false,'نتیجه']);
+        const form=fieldsForm([['kind','select',opts('submission revision supervisor employer note'),true,'نوع رویداد'],
+            ['happened_fa','date',[],true,'تاریخ رویداد'],['notes','area',[],false,'شرح نتیجه یا یادداشت']],{kind:'supervisor',happened_fa:faToday()});
+        form.find('[name=kind]').closest('.ct-field').after(outcome);
+        const notes=form.find('[name=notes]');
+        const outcomeSelect=outcome.find('select');
+        const update=()=>{
+            const kind=form.find('[name=kind]').val();
+            const relevant=['supervisor','employer'].includes(kind);
+            outcome.prop('hidden',!relevant);
+            outcomeSelect.prop({required:relevant,disabled:!relevant});
+            notes.prop('required',kind==='note'||relevant&&outcomeSelect.val()==='recorded');
+        };
+        form.find('[name=kind]').add(outcomeSelect).on('change',update);
+        update();
+        const version=field(['version_id','select',versions,false,'نسخهٔ مدرک بایگانی']);
+        const upload=caps.can_update&&storageReady ? fileInput(false,false) : null;
+        const evidence=$('<div>').append(version,upload&&upload.host);
+        let letterId=null;
+        if (lookups.automation_enabled) {
+            const selected=$('<p role="status">');
+            const clear=button('برداشتن انتخاب',()=>{letterId=null;selected.text('');clear.prop('hidden',true);},'ct-text-link').prop('hidden',true);
+            evidence.append(disclosure('انتخاب نامه از مکاتبات',[letterPicker(id,item=>{
+                letterId=item.id;
+                selected.text('نامهٔ انتخاب‌شده · '+letterCaption(item));
+                clear.prop('hidden',false).trigger('focus');
+            }),selected,clear]));
+        }
+        form.append(disclosure('مدرک و نامه',evidence));
+        const requestId=UI.requestId();
+        box.append(submit(form,fields=>{
+            const file=upload ? validateFiles(upload.input)[0] : null;
+            if(file&&fields.version_id)throw new Error('یک نسخهٔ موجود یا یک فایل تازه انتخاب کنید.');
+            return api('statement_event_create',{contract_id:id,statement_id:row.id,request_id:requestId,letter_id:letterId,
+                kind:fields.kind,outcome:fields.outcome,happened_fa:fields.happened_fa,notes:fields.notes,version_id:fields.version_id},file);
+        }));
+    }
+    async function statementsView(target,id,detail,offset,secondary) {
+        const selected=statementId;
+        if(selected) {
+            const data=await get('statement_get',{contract_id:id,statement_id:selected,offset});
+            const row=data.statement;
+            target.append(button('بازگشت به فهرست صورت‌وضعیت‌ها',()=>{statementId=null;return render();},'ct-text-link'),
+                sectionHead('صورت‌وضعیت '+UI.persianDigits(row.number),toolbar(
+                    caps.can_create&&button('ثبت رویداد',t=>statementEventEditor(row,t),'ec-primary'),
+                    caps.can_update&&button('ویرایش صورت‌وضعیت',t=>statementEditor(row,t)))),
+                row.title&&paragraph(row.title));
+            if (detail.relationships.parent) target.append(button('فهرست صورت‌وضعیت‌های قرارداد مادر',
+                ()=>navigate('case',detail.relationships.parent.id,'statements'),'ct-text-link'));
+            details(target,row,['period_from_fa','period_to_fa','amount','currency']);
+            if (!data.events.items.length) target.append(emptyState('هنوز رویدادی ثبت نشده است.','پس از بررسی بیرون سامانه، تاریخ و نتیجه را همراه مدرک بایگانی کنید.'));
+            for (const event of data.events.items) {
+                target.append($('<article class="ct-card ct-statement-event">').append(
+                    $('<h3>').text(value(event.kind,true)),toolbar(bidi(UI.persianDigits(event.happened_fa)),
+                        event.outcome&&badge(event.outcome),$('<span>').text(owner(event.created_by))),
+                    event.notes&&paragraph(event.notes).attr('dir','auto'),
+                    toolbar(event.version_id&&button(event.original_filename||'دریافت مدرک',()=>transfer('download',
+                        {contract_id:id,document_id:event.document_id,version_id:event.version_id}),'ct-text-link'),
+                        Number(event.has_letter)&&lookups.automation_enabled&&letterButton(id,{statement_id:row.id,event_id:event.id}))
+                ));
+            }
+            pager(target,offset,data.events.more,position=>render(position));
+            return;
+        }
+        const list=await get('statement_list',{contract_id:id,offset});
+        const open=(item)=>navigate('case',item.contract_id,'statements',item.id);
+        const statementLink=item=>button('صورت‌وضعیت '+UI.persianDigits(item.number),()=>open(item),'ct-text-link').attr('dir','auto');
+        target.append(sectionHead('صورت‌وضعیت‌های این قرارداد',caps.can_create&&button('ثبت صورت‌وضعیت',t=>statementEditor(null,t),'ec-primary')),
+            table(['شماره','عنوان','پایان بازه','مبلغ'],list.items.map(item=>[statementLink(item),value(item.title),
+                bidi(item.period_to_fa?UI.persianDigits(item.period_to_fa):null),item.amount===null?'—':bidi(UI.persianDigits(item.amount)+' '+item.currency,'auto')
+            ]),{name:'صورت‌وضعیت‌های این قرارداد',emptyTitle:'هنوز صورت‌وضعیتی ثبت نشده است.'}));
+        pager(target,offset,list.more,position=>render(position,secondary));
+        if(detail.relationships.has_children) {
+            const children=await get('child_statement_list',{contract_id:id,offset:secondary});
+            target.append(heading('صورت‌وضعیت‌های قراردادهای فرزند'),
+                table(['قرارداد فرزند','پیمانکار','شماره','پایان بازه'],children.items.map(item=>[
+                    caseLink(item.contract_id,item.contract_title),value(item.contractor),statementLink(item),bidi(item.period_to_fa?UI.persianDigits(item.period_to_fa):null)
+                ]),{name:'صورت‌وضعیت‌های قراردادهای فرزند',emptyTitle:'فرزندان هنوز صورت‌وضعیتی ندارند.'}));
+            pager(target,secondary,children.more,position=>render(offset,position));
+        }
+    }
+
     async function caseView(target,offset,secondary) {
         const openingId=caseId,detail=await get('get',{contract_id:openingId});
         if(String(caseId)!==String(openingId))return;
         caseData=detail;const row=detail.contract;
-        const goTab=key=>{tab=key;return render();};
+        const goTab=key=>{tab=key;statementId=null;return render();};
         const extras=menu('بیشتر',[
             ['دریافت بستهٔ پرونده',()=>transfer('export_case',{contract_id:openingId})],
             caps.can_create&&['افزودن یادآوری',t=>actionEditor(null,t)],
             ['یادآوری‌های این پرونده',()=>goTab('followup')],['الحاقیه و تغییر مبلغ یا مدت',()=>goTab('amendments')],
+            ['نامه‌های مرتبط',()=>goTab('letters')],
+            caps.can_create&&!detail.relationships.parent&&['یادآوری بارگذاری در ساجات',t=>actionEditor(null,t,{title:'بارگذاری قرارداد در سامانهٔ ساجات'})],
             ['تعهدات، بیمه و تضمین‌ها',()=>goTab('obligations')],['بایگانی و اصلاح ساختار',()=>goTab('archive')],
             ['تاریخچهٔ تغییرات و شواهد',()=>goTab('audit')],['دسته‌های پرونده',()=>goTab('categories')],
             caps.can_update&&['بازبینی و تأیید اطلاعات',verifyDialog]
@@ -1015,6 +1234,7 @@
         const meta=$('<div class="ct-case-meta">').append($('<span>').text(detail.parties.filter(p=>p.side==='other').map(p=>p.name).join('، ')||'طرف قرارداد ثبت نشده'),
             bidi(row.official_number||row.code,'auto'),row.review_status!=='verified'?badge(row.review_status,row.review_status==='provisional'?'اطلاعات بررسی‌نشده':null):null,
             row.archived_at?badge('archived'):null);
+        if(detail.relationships.parent)meta.append(caseLink(detail.relationships.parent.id,'قرارداد مادر · '+detail.relationships.parent.title));
         if(row.ends_fa)meta.append(badge(row.time_status,'پایان: '+UI.persianDigits(row.ends_fa)));
         target.append(iconButton('بازگشت به قراردادها',()=>navigate('list'),'back','ct-text-link ct-back'),
             $('<div class="ct-case-header">').append($('<div class="ct-case-identity">').append(heading(row.title).attr('dir','auto'),meta),extras));
@@ -1024,21 +1244,28 @@
             button('مشاهده',()=>goTab('followup'))));
         if(row.notice_fa)target.append(paragraph('مهلت اخطار: '+UI.persianDigits(row.notice_fa)).addClass('ct-deadline-note'));
         const tabs=$('<nav class="ct-case-tabs" role="tablist" aria-label="بخش‌های پرونده">');
-        [['documents','مدارک',detail.summary.documents],['history','سوابق',detail.summary.history],['spec','مشخصات',null]].forEach(([key,title,count])=>{
+        const caseTabs=[['documents','مدارک',detail.summary.documents],['history','سوابق',detail.summary.history],
+            ['statements','صورت‌وضعیت‌ها',null],['spec','مشخصات',null]];
+        caseTabs.forEach(([key,title,count])=>{
             const item=button(title+(count===null?'':' '+UI.persianDigits(count)),()=>goTab(key)).attr({role:'tab','aria-selected':String(tab===key),'aria-controls':'ct-case-content',tabindex:tab===key?0:-1,id:'ct-tab-'+key});
             item.on('keydown',event=>{
                 if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
-                event.preventDefault();const buttons=tabs.children('button'),index=buttons.index(item),next=event.key==='Home'?0:event.key==='End'?2:(index+(event.key==='ArrowLeft'?1:-1)+3)%3;
-                buttons.eq(next).trigger('click');setTimeout(()=>root.find('#ct-tab-'+['documents','history','spec'][next]).trigger('focus'),0);
+                event.preventDefault();
+                const index=caseTabs.findIndex(entry=>entry[0]===key),size=caseTabs.length;
+                const next=event.key==='Home'?0:event.key==='End'?size-1:(index+(event.key==='ArrowLeft'?1:-1)+size)%size;
+                goTab(caseTabs[next][0]).then(()=>root.find('#ct-tab-'+caseTabs[next][0]).trigger('focus'));
             });tabs.append(item);
         });
-        const contents=$('<section id="ct-case-content">').attr(['documents','history','spec'].includes(tab)?{role:'tabpanel','aria-labelledby':'ct-tab-'+tab}:{});
+        const contents=$('<section id="ct-case-content">').attr(caseTabs.some(([key])=>key===tab)?{role:'tabpanel','aria-labelledby':'ct-tab-'+tab}:{});
         target.append(tabs,contents);
         if(tab==='documents')await documentsView(contents,offset);
         if(tab==='history')await historyView(contents,offset);
+        if(tab==='statements')await statementsView(contents,openingId,detail,offset,secondary);
+        if(tab==='letters')await lettersView(contents,openingId,offset);
         if(tab==='spec'||tab==='parties'){
             contents.append(sectionHead('مشخصات قرارداد',caps.can_update&&iconButton('ویرایش مشخصات',t=>contractEditor(row,t),'edit')));
             details(contents,row,['title','official_number','contract_type','signed_fa','ends_fa','original_location']);
+            await relationshipsView(contents,detail,offset);
             const parties=$('<div>');partiesView(parties);contents.append(disclosure('طرفین و ارتباط با معادن',parties.children(),true));
             const extra=$('<div>');details(extra,row,mainSpecs.map(s=>s[0]).filter(k=>!['title','official_number','contract_type','signed_fa','ends_fa'].includes(k)));
             contents.append(disclosure('اطلاعات تکمیلی',extra.children()));
@@ -1152,7 +1379,7 @@
     root.find('.ct-close').on('click',()=>modal.close());
     get('lookups').then(data=>{
         lookups=data;
-        if(Number(data.ui_version)!==4)throw new Error('نسخهٔ API و پنل هماهنگ نیست؛ بستهٔ کامل به‌روزرسانی را نصب کنید.');
+        if(Number(data.ui_version)!==5)throw new Error('نسخهٔ API و پنل هماهنگ نیست؛ بستهٔ کامل به‌روزرسانی را نصب کنید.');
         root.find('.ct-brand-icon').append(icon('archive'));
         return render();
     }).catch(e=>message(errorText(e),true));

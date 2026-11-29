@@ -21,8 +21,8 @@ function ct_export_case($id)
     $db = emcore_db();
     $db->beginTransaction();
     try {
-        $manifest = ct_detail($id);
-        $manifest['schema_version']=2;
+        $manifest = ct_detail($id)+ct_project_export($id);
+        $manifest['schema_version']=3;
         $manifest['time_zone']='UTC';
         $manifest['exported_at']=gmdate('c');
         $manifest['documents']=ct_all('SELECT * FROM emcore_contract_documents WHERE contract_id=? ORDER BY id',[$id]);

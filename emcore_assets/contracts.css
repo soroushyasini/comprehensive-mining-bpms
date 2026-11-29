@@ -18,6 +18,13 @@
     line-height: 1.75;
 }
 .emcore-contracts :focus-visible { outline: 3px solid var(--ct-interactive); outline-offset: 3px; }
+.emcore-contracts .ct-related { margin-block: 1rem; }
+.emcore-contracts .ct-statement-event { padding: 1rem; margin-block: .75rem; overflow-wrap: anywhere; }
+.emcore-contracts .ct-statement-event h3 { margin-block: 0 .5rem; }
+.emcore-contracts .ct-statement-event p { white-space: pre-wrap; }
+.emcore-contracts .ct-archive-picker { display: grid; gap: .5rem; margin-block: .5rem; }
+.emcore-contracts .ct-archive-picker > button { justify-self: start; }
+.emcore-contracts .ct-picker-results { display: flex; flex-wrap: wrap; gap: .375rem; }
 .emcore-contracts .ct-masthead {
     display: flex;
     align-items: center;

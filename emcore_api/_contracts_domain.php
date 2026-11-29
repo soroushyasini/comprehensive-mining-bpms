@@ -85,7 +85,8 @@ function ct_table($entity)
     if ($entity === 'contracts') return 'emcore_contracts';
     return 'emcore_contract_'.ct_enum($entity, [
         'parties','mines','categories','documents','versions','amendments','obligations',
-        'actions','history','history_files','evidence','import_batches','sources','commands','downloads'
+        'actions','history','history_files','evidence','import_batches','sources','commands','downloads',
+        'statements','statement_events','letters'
     ]);
 }
 

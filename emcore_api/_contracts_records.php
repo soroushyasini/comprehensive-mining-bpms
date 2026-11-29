@@ -42,10 +42,12 @@ function ct_contract_write($action,$input,$row)
 {
     if ($action === 'create') {
         $name=ct_text($input['counterparty_name'] ?? null,250);
-        if ($name!==null) emcore_require_permission('contracts','update');
+        $parent=ct_id($input['parent_id'] ?? null,true);
+        if ($name!==null || $parent!==null) emcore_require_permission('contracts','update');
         $created=ct_create_record('contracts',ct_contract_fields($input,null),null);
         if ($name!==null) ct_create_record('parties',ct_party(['kind'=>'manual','side'=>'other','name'=>$name],$created['id']),$created['id'],false);
-        return ct_contract_view($created);
+        return $parent===null ? ct_contract_view($created)
+            : ct_project_set_parent(['parent_id'=>$parent,'lock_version'=>$created['lock_version']],$created);
     }
     $id = $row['id'];
     if ($row['merged_into']) ct_fail(409,'این پرونده به پروندهٔ دیگری منتقل شده است');
@@ -72,6 +74,9 @@ function ct_contract_write($action,$input,$row)
             return ct_contract_view(ct_change('contracts',$row,['archived_at'=>$action==='archive'?ct_now():null],$id,$action));
         case 'delete':
             if ($row['hold_reason'] !== null) ct_fail(409,'پرونده دارای منع امحا است');
+            if (ct_project_link_exists($id,'parent',true) || ct_project_link_exists($id,'child',true)) {
+                ct_fail(409,'برای حذف پرونده ابتدا رابطهٔ مادر و فرزند را بردارید');
+            }
             return ct_contract_view(ct_delete_record('contracts',$row,$input['reason'] ?? null,$id));
         case 'restore':
             if (!$row['deleted_at']) ct_fail(409,'پرونده حذف نشده است');

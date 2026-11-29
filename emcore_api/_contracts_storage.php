@@ -124,7 +124,7 @@ function ct_document_write($action,$input,$contract,$file,&$stored)
         if ($before) ct_version($before,$input['lock_version'] ?? null);
         $input += $before ?: [];
         $values = ['contract_id'=>$id,'title'=>ct_text($input['title'] ?? null,250,true),
-            'role_code'=>ct_enum($input['role_code'] ?? null,['main','draft','amendment','attachment','payment','guarantee','correspondence','identity','minutes','reference','other']),
+            'role_code'=>ct_enum($input['role_code'] ?? null,['main','draft','amendment','attachment','payment','guarantee','correspondence','identity','minutes','report','reference','other']),
             'signature_status'=>ct_enum($input['signature_status'] ?? null,['unknown','unsigned','partial','signed'],'unknown')];
         return $before ? ct_change('documents',$before,$values,$id,$action) : ct_create_record('documents',$values,$id);
     }
@@ -145,6 +145,7 @@ function ct_document_write($action,$input,$contract,$file,&$stored)
     if ($action==='set_current_version') return ct_change('documents',$doc,['current_version_id'=>$version['id']],$id,$action);
     if ($action==='delete_version') {
         if (ct_history_file_used($version['id']) || $contract['hold_reason'] !== null || (string)$doc['current_version_id']===(string)$version['id']
+            || ct_one('SELECT id FROM emcore_contract_statement_events WHERE version_id=? LIMIT 1',[$version['id']])
             || (string)$contract['basis_version_id']===(string)$version['id']
             || ct_one('SELECT id FROM emcore_contract_amendments WHERE basis_version_id=? AND applied_at IS NOT NULL LIMIT 1',[$version['id']])
             || ct_one('SELECT id FROM emcore_contract_evidence WHERE version_id=? LIMIT 1',[$version['id']])) {

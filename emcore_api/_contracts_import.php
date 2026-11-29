@@ -182,6 +182,11 @@ function ct_structure($action,$input,$apply)
     }
     $from=$rows[$source];
     $into=$target ? $rows[$target] : null;
+    if ($action==='merge' && (ct_project_link_exists($source,'parent',$apply) || ct_project_link_exists($source,'child',$apply)
+        || ct_one('SELECT id FROM emcore_contract_statements WHERE contract_id=? LIMIT 1',[$source])
+        || ct_one('SELECT id FROM emcore_contract_letters WHERE contract_id=? LIMIT 1',[$source]))) {
+        ct_fail(409,'ادغام مبدأ دارای رابطه، صورت‌وضعیت یا سابقهٔ پیوند نامه مجاز نیست');
+    }
     if ($from['hold_reason'] && $action!=='merge') ct_fail(409,'انتقال جداگانه از پروندهٔ دارای منع امحا مجاز نیست');
     if ($apply) {
         if (($input['confirmed'] ?? false)!==true) ct_fail(422,'تغییر ساختار را تأیید کنید');
@@ -200,11 +205,12 @@ function ct_structure($action,$input,$apply)
                 EXISTS(SELECT 1 FROM emcore_contract_actions WHERE document_id=?) OR
                 EXISTS(SELECT 1 FROM emcore_contract_history WHERE document_id=?) OR
                 EXISTS(SELECT 1 FROM emcore_contract_history_files f JOIN emcore_contract_versions v ON v.id=f.version_id WHERE v.document_id=? AND f.deleted_at IS NULL) OR
+                EXISTS(SELECT 1 FROM emcore_contract_statement_events e JOIN emcore_contract_versions v ON v.id=e.version_id WHERE v.document_id=?) OR
                 EXISTS(SELECT 1 FROM emcore_contract_obligations WHERE document_id=?) OR
                 EXISTS(SELECT 1 FROM emcore_contract_amendments a JOIN emcore_contract_versions v ON a.basis_version_id=v.id WHERE v.document_id=?) OR
                 EXISTS(SELECT 1 FROM emcore_contract_evidence e JOIN emcore_contract_versions v ON e.version_id=v.id WHERE v.document_id=?) OR
                 EXISTS(SELECT 1 FROM emcore_contract_versions WHERE id=? AND document_id=?) AS used',
-                [$doc['id'],$doc['id'],$doc['id'],$doc['id'],$doc['id'],$doc['id'],$from['basis_version_id'],$doc['id']]);
+                [$doc['id'],$doc['id'],$doc['id'],$doc['id'],$doc['id'],$doc['id'],$doc['id'],$from['basis_version_id'],$doc['id']]);
             if ($dependents['used']) ct_fail(409,'مدرک به سابقه، اقدام یا شاهد پرونده متصل است و جداگانه قابل انتقال نیست');
         }
     }

@@ -20,7 +20,9 @@ if (PHP_SAPI==='cli') {
         INSERT INTO emcore_persons(id,first_name,last_name) VALUES(1,'کاربر','آزمایشی');
         INSERT INTO emcore_mines(id,mine_name) VALUES(1,'معدن آزمایشی')");
     foreach ($actors as $name=>$uid) $db->prepare('INSERT INTO USERS VALUES(?,?,?,?,?,?)')->execute([$uid,$name,$name,'آزمایشی','OPERATOR','ACTIVE']);
-    foreach (['001_emcore_authorization.sql','002_emcore_audit_log.sql','024_emcore_contracts.sql','024_emcore_contracts.sql','025_emcore_contract_history_files.sql','025_emcore_contract_history_files.sql'] as $file) {
+    foreach (['001_emcore_authorization.sql','002_emcore_audit_log.sql','024_emcore_contracts.sql','024_emcore_contracts.sql',
+        '025_emcore_contract_history_files.sql','025_emcore_contract_history_files.sql',
+        '030_emcore_contract_project_archive.sql','030_emcore_contract_project_archive.sql'] as $file) {
         $db->exec(file_get_contents($repo.'/database/migrations/'.$file));
     }
     if ($db->query("SELECT COUNT(*) FROM emcore_user_permissions WHERE module_key='contracts'")->fetchColumn()!=0) throw new RuntimeException('Unexpected permission grant');
@@ -53,7 +55,7 @@ if (preg_match('~^/emcore_assets/((?:emcore-ui|contracts)\.(js|css)|fonts/Vazirm
     exit;
 }
 // Asset misses (notably favicon) must not race the API's first session cookie.
-if (!in_array($path,['/fixture/audit-failure','/emcore_api/emcore_contracts.php'],true)) {
+if (!in_array($path,['/fixture/audit-failure','/fixture-letter','/emcore_api/emcore_contracts.php'],true)) {
     http_response_code(404);
     exit;
 }
@@ -61,6 +63,17 @@ session_start();
 $actor=$_SERVER['HTTP_X_CONTRACT_FIXTURE_ACTOR'] ?? $_COOKIE['contract_actor'] ?? 'admin';
 if (isset($actors[$actor])) $_SESSION['USER_LOGGED']=$actors[$actor];
 else unset($_SESSION['USER_LOGGED']);
+if ($path==='/fixture-letter') {
+    $adapter=require __DIR__.'/fixtures/contracts_automation.php';
+    $letter=$adapter('resolve',$actors[$actor] ?? '',['id'=>$_GET['id'] ?? '']);
+    if (!$letter || ($_GET['attachment'] ?? '')==='private' && $actor!=='admin') {
+        http_response_code(404);
+        exit;
+    }
+    header('Content-Type: text/plain; charset=utf-8');
+    echo $letter['subject'];
+    exit;
+}
 if ($path==='/fixture/audit-failure' && $actor==='admin') {
     require $repo.'/emcore_api/_bootstrap.php';
     emcore_db()->prepare('UPDATE fixture_flags SET fail_audit=? WHERE id=1')->execute([($_POST['enabled']??'0')==='1'?1:0]);

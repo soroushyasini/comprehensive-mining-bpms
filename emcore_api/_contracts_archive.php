@@ -1,5 +1,7 @@
 <?php
 require_once __DIR__.'/_contracts_exports.php';
+require_once __DIR__.'/_contracts_project.php';
+require_once __DIR__.'/_contracts_letters.php';
 
 function ct_archive_schema()
 {
