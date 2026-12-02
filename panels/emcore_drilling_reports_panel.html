@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="/emcore_assets/emcore-ui.css">
-  <link rel="stylesheet" href="/emcore_assets/drilling-reports.css?v=1">
+  <link rel="stylesheet" href="/emcore_assets/drilling-reports.css?v=2">
 </head>
 <body>
 <section class="emcore-ui emcore-drilling-reports" lang="fa" dir="rtl" aria-labelledby="drTitle">
@@ -35,6 +35,10 @@
       <small id="resultLabel" role="status"></small>
     </div>
 
+    <div class="report-sort-controls">
+      <div class="field"><label for="reportSortColumn">مرتب‌سازی بر اساس</label><select id="reportSortColumn"></select></div>
+      <div class="field"><label for="reportSortDirection">ترتیب</label><select id="reportSortDirection"><option value="asc">صعودی</option><option value="desc" selected>نزولی</option></select></div>
+    </div>
     <div class="table-wrap"><div id="tableHost" class="empty" aria-live="polite">در حال دریافت اطلاعات…</div></div>
     <div class="pager">
       <button id="prevBtn" class="btn btn-light" type="button">صفحه قبل</button>
@@ -72,7 +76,7 @@
           <div class="field"><label for="fDate">تاریخ شمسی *</label><input id="fDate" placeholder="1405/01/01"></div>
           <div class="field"><label for="fStartTime">ساعت شروع</label><input id="fStartTime" placeholder="07:00"></div>
           <div class="field"><label for="fEndTime">ساعت پایان</label><input id="fEndTime" placeholder="19:00"></div>
-          <div class="field"><label for="fRigHours">ساعت کارکرد دستگاه</label><input id="fRigHours" type="number" min="0" step="0.01"></div>
+          <div class="field"><label for="fRigHours">قرائت شمارنده دستگاه (ساعت)</label><input id="fRigHours" type="number" min="0" max="9999999999.99" step="0.01" placeholder="مثلاً 4431"></div>
           <div class="field span-2"><label for="fLegacySerial">شماره فرم قدیمی</label><input id="fLegacySerial"></div>
         </div>
       </section>
@@ -159,6 +163,7 @@
   var page = 1;
   var pageSize = 20;
   var total = 0;
+  var sort = 'report_date', direction = 'desc';
   var modalReadOnly = false;
   var saving = false, openingReport = false, reportRequest = 0;
   var overlay = document.getElementById('overlay'), opener;
@@ -166,6 +171,13 @@
   var crewRowSequence = 0;
   var manualCrewValue = 'manual';
   var fullShiftHours = '12';
+
+  var reportColumns = [
+    ['report_number', 'شمارهٔ گزارش'], ['report_date', 'تاریخ'], ['shift', 'شیفت'],
+    ['mine', 'معدن'], ['borehole', 'گمانه'], ['rig', 'دستگاه'],
+    ['drill_start_depth', 'عمق شروع'], ['drill_end_depth', 'عمق پایان'], ['drill_amount', 'حفاری'],
+    ['operation_state', 'وضعیت']
+  ];
 
   var roles = [
     ['supervisor', 'سرپرست'], ['guard', 'نگهبان'], ['geologist', 'زمین‌شناس'],
@@ -331,8 +343,19 @@
       mine_id: $('#qMine').val(), borehole_id: $('#qBorehole').val(), rig_id: $('#qRig').val(),
       shift: $('#qShift').val(), date_from_fa: $.trim($('#qFrom').val()),
       date_to_fa: $.trim($('#qTo').val()), search: $.trim($('#qSearch').val()),
-      page: page, page_size: pageSize
+      page: page, page_size: pageSize, sort: sort, direction: direction
     };
+  }
+
+  function setReportSort(column, order, restoreHeaderFocus) {
+    sort = column;
+    direction = order;
+    page = 1;
+    $('#reportSortColumn').val(sort);
+    $('#reportSortDirection').val(direction);
+    loadReports(restoreHeaderFocus ? function () {
+      $('#tableHost .report-sort-button[data-sort="' + column + '"]').trigger('focus');
+    } : null);
   }
 
   function loadReports(afterLoad) {
@@ -364,9 +387,17 @@
     if (!rows.length) { host.addClass('empty').text('گزارشی با این فیلتر پیدا نشد.'); return; }
     var table = $('<table>').addClass('emcore-report-table').attr('aria-label', 'فهرست گزارش‌های حفاری');
     var header = $('<tr>');
-    $.each(['شمارهٔ گزارش', 'تاریخ', 'شیفت', 'معدن', 'گمانه', 'دستگاه', 'عمق شروع', 'عمق پایان', 'حفاری', 'وضعیت', 'ساعت واقعی نفرات', 'عملیات'], function (index, label) {
-      header.append($('<th>').attr('scope', 'col').toggleClass('wide-report-col', index > 0 && index < 11).text(label));
+    $.each(reportColumns, function (index, column) {
+      var key = column[0], active = key === sort;
+      var cell = $('<th>').attr('scope', 'col').toggleClass('wide-report-col', index > 0);
+      if (active) cell.attr('aria-sort', direction === 'asc' ? 'ascending' : 'descending');
+      var icon = $('<span>').attr('aria-hidden', 'true').text(active ? (direction === 'asc' ? '↑' : '↓') : '↕');
+      var button = $('<button>').attr({ type: 'button', 'data-sort': key }).addClass('report-sort-button')
+        .append($('<span>').text(column[1]), icon)
+        .on('click', function () { setReportSort(key, sort === key && direction === 'asc' ? 'desc' : 'asc', true); });
+      header.append(cell.append(button));
     });
+    header.append($('<th>').attr('scope', 'col').text('عملیات'));
     table.append($('<thead>').append(header));
     var body = $('<tbody>');
     $.each(rows, function (_, row) {
@@ -383,9 +414,6 @@
       tr.append($('<td>').addClass('number').text(number(row.drill_end_depth)));
       tr.append($('<td>').addClass('number').text(number(row.drill_amount)));
       tr.append($('<td>').append($('<span>').addClass('badge ' + stateClass(row.operation_state)).text(stateLabel(row.operation_state))));
-      var hoursText = number(row.actual_worked_hours);
-      if (Number(row.missing_worked_hours || 0) > 0) hoursText += ' (ناقص)';
-      tr.append($('<td>').addClass('number').text(hoursText));
       tr.children().slice(1).addClass('wide-report-col');
       var actions = $('<div>').addClass('row-actions');
       actions.append($('<button>').attr('type', 'button').addClass('btn btn-light btn-small report-view').text('مشاهده').on('click', function () { openView(row.id, this); }));
@@ -737,6 +765,9 @@
     if ($.inArray(selectedSize, [20, 50, 100]) === -1) return;
     pageSize = selectedSize; page = 1; loadReports();
   });
+  $.each(reportColumns, function (_, column) { option($('#reportSortColumn'), column[0], column[1]); });
+  $('#reportSortColumn').val(sort).on('change', function () { setReportSort(this.value, 'asc'); });
+  $('#reportSortDirection').on('change', function () { setReportSort(sort, this.value); });
   $('#overlay').on('click', function (event) { if (event.target === this) closeModal(); });
 
   loadLookups().done(loadReports);

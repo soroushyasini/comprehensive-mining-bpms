@@ -99,6 +99,10 @@ List filters:
 - `page`
 - `page_size` (maximum 200)
 
+The report list accepts optional `sort` and `direction` (`asc` or `desc`). Sort keys are `report_number`, `report_date`, `shift`, `mine`, `borehole`, `rig`, `drill_start_depth`, `drill_end_depth`, `drill_amount`, and `operation_state`. Sorting applies to the filtered result before pagination. The default is newest date first, then shift and descending report ID. Other keys break ties by newest date and descending report ID.
+
+The optional `rig_hours` value is the cumulative hour-meter reading displayed by the machine, recorded as a nonnegative decimal with up to two decimal places.
+
 ## Legacy source mapping
 
 | Legacy source | EMCORE destination |
@@ -110,6 +114,7 @@ List filters:
 | Project values `1`–`6` | Reviewed map: `راه چمن`, `تپه سیاه`, `میامی`, `زبرکوه`, `تنگل`, `کلاته برق` |
 | Personnel text columns | Crew child rows with temporary name snapshots |
 | Checklist strings | Stable checklist response rows |
+| `dastgah_saat` | Cumulative rig hour-meter reading in `rig_hours` |
 | `stop_time = 99` | `operation_state = no_drilling`, duration `NULL` |
 | Original row | JSON in staging and `legacy_source_data` |
 

@@ -78,9 +78,18 @@ async function run() {
   await admin(registry, 'update', { id: empty.id, lock_version: 1, ...profile }, 409);
 
   const report = { borehole_id: empty.id, rig_id: rigId, report_date_fa: '1403/01/02', shift: 'NIGHT',
-    operation_state: 'drilling', drill_start_depth: 200, drill_end_depth: 215.7, start_time: '19:00' };
+    operation_state: 'drilling', drill_start_depth: 200, drill_end_depth: 215.7, start_time: '19:00', rig_hours: '4431.25' };
+  await admin(reports, 'create', { ...report, rig_hours: '-1' }, 422);
+  await admin(reports, 'create', { ...report, rig_hours: '4431.257' }, 422);
   const firstLinked = await admin(reports, 'create', report, 201);
   const earlier = await admin(reports, 'create', { ...report, start_time: '07:00', shift: 'DAY', drill_end_depth: 211 }, 201);
+  assert.equal(Number((await admin(reports, 'get', { id: firstLinked.id })).data.rig_hours), 4431.25);
+  const ordered = { borehole_id: empty.id, sort: 'drill_end_depth', direction: 'asc', page_size: 1 };
+  assert.equal(Number((await admin(reports, 'list', ordered)).data[0].id), earlier.id);
+  assert.equal(Number((await admin(reports, 'list', { ...ordered, page: 2 })).data[0].id), firstLinked.id);
+  assert.equal(Number((await admin(reports, 'list', { ...ordered, direction: 'desc' })).data[0].id), firstLinked.id);
+  await admin(reports, 'list', { sort: 'unknown' }, 422);
+  await admin(reports, 'list', { direction: 'no' }, 422);
   assert.ok(present(await admin(analytics, 'progression_lookups')));
   const scope = { mine_id: mine, borehole_id: empty.id };
   const current = await get();
@@ -90,11 +99,16 @@ async function run() {
   assert.equal(current.daily_report_summary.latest_end_depth, 215.7, 'Latest uses time order, even when an earlier shift was entered later');
   assert.equal(current.daily_report_summary.report_count, 2);
   assert.equal((await admin(analytics, 'borehole_progression', scope)).data.summary.latest_end_depth, 215.7);
-  assert.equal(Number((await admin(analytics, 'dashboard', scope)).data.boreholes[0].latest_end_depth), 215.7);
+  const dashboard = (await admin(analytics, 'dashboard', scope)).data;
+  assert.equal(Number(dashboard.boreholes[0].latest_end_depth), 215.7);
+  assert.equal(dashboard.summary.rig_hours, null);
+  assert.equal(dashboard.summary.meters_per_rig_hour, null);
+  assert.equal(dashboard.rigs[0].meters_per_rig_hour, null);
   assert.equal((await get(reader)).daily_report_summary, null, 'Profile read grants no access to report figures');
 
   assert.equal((await admin(registry, 'update', { id: empty.id, lock_version: 2, ...profile, mine_id: otherMine }, 409)).details.mine_id, 'locked_by_report');
-  const revised = await admin(reports, 'update', { id: firstLinked.id, lock_version: 1, ...report, drill_end_depth: 217 });
+  const revised = await admin(reports, 'update', { id: firstLinked.id, lock_version: 1, ...report, drill_end_depth: 217, rig_hours: '4432.50' });
+  assert.equal(Number((await admin(reports, 'get', { id: firstLinked.id })).data.rig_hours), 4432.5);
   const afterReport = await get();
   assert.equal(afterReport.daily_report_summary.latest_end_depth, 217);
   assert.equal(afterReport.profile_completion_date_fa, '1403/01/03');

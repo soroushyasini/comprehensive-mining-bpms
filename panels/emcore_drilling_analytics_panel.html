@@ -174,7 +174,7 @@
     <section class="kpis" aria-label="شاخص‌های کلیدی">
       <article class="kpi"><span>حفاری ثبت‌شده</span><strong id="kDrill">—</strong><small>متر</small></article>
       <article class="kpi"><span>ساعت واقعی نفرات</span><strong id="kCrewHours">—</strong><small id="kCoverage">پوشش داده —</small></article>
-      <article class="kpi"><span>بهره‌وری دستگاه</span><strong id="kProductivity">—</strong><small>متر بر ساعت دستگاه</small></article>
+      <article class="kpi"><span>بهره‌وری دستگاه</span><strong id="kProductivity">—</strong><small id="kProductivityNote">متر بر ساعت دستگاه</small></article>
       <article class="kpi"><span>گازوئیل به ازای متر</span><strong id="kDieselRatio">—</strong><small>واحد مصرف / متر</small></article>
       <article class="kpi"><span>آب به ازای متر</span><strong id="kWaterRatio">—</strong><small>واحد مصرف / متر</small></article>
       <article class="kpi"><span>توقف ثبت‌شده</span><strong id="kStop">—</strong><small>ساعت</small></article>
@@ -514,7 +514,9 @@
       $('#kCrewHours').css('direction', 'ltr').text(number(summary.actual_worked_hours));
       $('#kCoverage').text('پوشش داده ' + number(summary.worked_hours_coverage_percent, 1) + '٪');
     }
-    $('#kProductivity').text(number(summary.meters_per_rig_hour, 3));
+    var productivity = summary.meters_per_rig_hour;
+    $('#kProductivity').text(productivity == null ? 'نامشخص' : number(productivity, 3));
+    $('#kProductivityNote').text(productivity == null ? 'مدت کارکرد شیفت ثبت نشده است' : 'متر بر ساعت دستگاه');
     $('#kDieselRatio').text(number(summary.diesel_per_meter, 3));
     $('#kWaterRatio').text(number(summary.water_per_meter, 3));
     $('#kStop').text(number(summary.stop_hours));

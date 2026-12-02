@@ -465,6 +465,26 @@ if ($action === 'list') {
         $params[':search_number'] = $params[':search_serial'] = $params[':search_description'] = '%' . $search . '%';
     }
 
+    $sort = emcore_string('sort', false, 32) ?? 'report_date';
+    $direction = strtolower(emcore_string('direction', false, 4) ?? 'desc');
+    $sortColumns = [
+        'report_number' => "COALESCE(r.report_number, CONCAT('#', r.id))",
+        'report_date' => 'r.report_date_en',
+        'shift' => 'r.shift',
+        'mine' => 'm.mine_name',
+        'borehole' => 'b.borehole_code',
+        'rig' => 'g.serial_number',
+        'drill_start_depth' => 'r.drill_start_depth',
+        'drill_end_depth' => 'r.drill_end_depth',
+        'drill_amount' => 'r.drill_amount',
+        'operation_state' => "CASE r.operation_state WHEN 'drilling' THEN 1 WHEN 'partially_stopped' THEN 2 ELSE 3 END",
+    ];
+    if (!isset($sortColumns[$sort]) || !in_array($direction, ['asc', 'desc'], true)) {
+        throw new EmcoreHttpException(422, 'ستون یا جهت مرتب‌سازی معتبر نیست.');
+    }
+    $orderBy = $sortColumns[$sort] . ' ' . strtoupper($direction);
+    $orderBy .= $sort === 'report_date' ? ', r.shift ASC, r.id DESC' : ', r.report_date_en DESC, r.id DESC';
+
     $page = isset($_POST['page']) && preg_match('/^[1-9][0-9]*$/', (string)$_POST['page'])
         ? (int)$_POST['page'] : 1;
     $pageSize = isset($_POST['page_size']) && preg_match('/^[1-9][0-9]*$/', (string)$_POST['page_size'])
@@ -494,7 +514,7 @@ if ($action === 'list') {
             JOIN emcore_mines m ON m.id = b.mine_id
             JOIN emcore_drilling_rigs g ON g.id = r.rig_id
             WHERE {$whereSql}
-            ORDER BY r.report_date_en DESC, r.shift, r.id DESC
+            ORDER BY {$orderBy}
             LIMIT {$pageSize} OFFSET {$offset}";
     $stmt = $db->prepare($sql);
     $stmt->execute($params);
@@ -608,9 +628,6 @@ if ($coreboxStart !== null && $coreboxEnd !== null && $coreboxEnd < $coreboxStar
     throw new EmcoreHttpException(422, 'شماره پایان کورباکس نمی‌تواند کمتر از شماره شروع باشد');
 }
 $rigHours = emcore_drilling_decimal('rig_hours', false, 10, 2);
-if ($rigHours !== null && emcore_drilling_decimal_units($rigHours, 2) > 1200) {
-    throw new EmcoreHttpException(422, 'ساعت کارکرد دستگاه در یک شیفت نمی‌تواند بیشتر از ۱۲ باشد');
-}
 $values = [
     ':legacy_form_serial' => emcore_string('legacy_form_serial', false, 100),
     ':borehole_id' => $boreholeId,

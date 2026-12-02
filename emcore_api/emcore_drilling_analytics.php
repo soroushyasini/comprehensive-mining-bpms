@@ -546,7 +546,7 @@ $summarySql = "SELECT COUNT(*) AS report_count,
         COALESCE(SUM(r.drill_amount), 0) AS drilled_meters,
         COALESCE(SUM(r.water_amount), 0) AS water_amount,
         COALESCE(SUM(r.diesel_amount), 0) AS diesel_amount,
-        COALESCE(SUM(r.rig_hours), 0) AS rig_hours,
+        NULL AS rig_hours,
         COALESCE(SUM(r.stop_duration_hours), 0) AS stop_hours,
         COALESCE(SUM(ch.actual_worked_hours), 0) AS actual_worked_hours,
         COALESCE(SUM(ch.crew_entries), 0) AS crew_entries,
@@ -556,7 +556,7 @@ $summarySql = "SELECT COUNT(*) AS report_count,
         SUM(CASE WHEN ABS((r.drill_end_depth - r.drill_start_depth) - r.drill_amount) > 0.01 THEN 1 ELSE 0 END) AS interval_mismatch_reports,
         ROUND(SUM(r.diesel_amount) / NULLIF(SUM(r.drill_amount), 0), 3) AS diesel_per_meter,
         ROUND(SUM(r.water_amount) / NULLIF(SUM(r.drill_amount), 0), 3) AS water_per_meter,
-        ROUND(SUM(r.drill_amount) / NULLIF(SUM(r.rig_hours), 0), 3) AS meters_per_rig_hour,
+        NULL AS meters_per_rig_hour,
         ROUND(SUM(ch.known_worked_hours) * 100 / NULLIF(SUM(ch.crew_entries), 0), 1) AS worked_hours_coverage_percent
     {$baseJoins}
     WHERE {$whereSql}";
@@ -595,8 +595,8 @@ $boreholes = emcore_drilling_analytics_query($db, $boreholeSql, $params)->fetchA
 
 $rigSql = "SELECT g.id AS rig_id, g.serial_number, g.display_name,
         COUNT(*) AS report_count, SUM(r.drill_amount) AS drilled_meters,
-        SUM(r.rig_hours) AS rig_hours,
-        ROUND(SUM(r.drill_amount) / NULLIF(SUM(r.rig_hours), 0), 3) AS meters_per_rig_hour,
+        NULL AS rig_hours,
+        NULL AS meters_per_rig_hour,
         COALESCE(SUM(ch.actual_worked_hours), 0) AS actual_worked_hours,
         COALESCE(SUM(ch.missing_worked_hours), 0) AS missing_worked_hours
     {$baseJoins}
@@ -674,6 +674,7 @@ emcore_json([
         'semantics' => [
             'production' => 'sum_reported_drill_amount',
             'final_depth' => 'latest_report_end_depth_in_filter',
+            'rig_hours' => 'counter_readings_not_aggregated_as_duration',
             'crew_hours' => 'sum_actual_non_null_only',
             'missing_crew_hours' => 'reported_separately_not_imputed',
         ],

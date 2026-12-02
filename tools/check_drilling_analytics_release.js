@@ -97,6 +97,7 @@ requireText(reportsPanel, "$('#checklist input').prop('checked', false);", 'new 
 requireText(analyticsApi, "emcore_require_permission(EMCORE_DRILLING_MODULE, 'read')", 'analytics read permission is missing');
 requireText(analyticsApi, "emcore_action(['dashboard', 'attendance_lookups', 'attendance_matrix', 'progression_lookups', 'borehole_progression'])", 'analytics action allow-list is missing progression or attendance actions');
 requireText(analyticsApi, 'SUM(r.drill_amount)', 'analytics does not use reported production');
+if (/SUM\s*\(\s*r\.rig_hours\s*\)/i.test(analyticsApi)) failures.push('analytics sums cumulative rig meter readings');
 requireText(analyticsApi, 'SUM(c.worked_hours)', 'analytics does not aggregate actual worked hours');
 requireText(analyticsApi, "'people' => $people", 'analytics does not return per-person hours');
 requireText(analyticsApi, 'r.deleted_at IS NULL', 'analytics includes deleted reports');

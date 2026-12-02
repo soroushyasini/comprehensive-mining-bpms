@@ -102,6 +102,7 @@ async function run() {
     await borehole.press('ArrowDown'); await borehole.press('Enter');
     await dialog.getByLabel('دستگاه حفاری *', { exact: true }).selectOption(String(reportLookups.data.rigs[0].id));
     await dialog.getByLabel('تاریخ شمسی *', { exact: true }).fill('1403/01/02');
+    await dialog.getByLabel('قرائت شمارنده دستگاه (ساعت)').fill('4431');
     await dialog.getByLabel('شرح عملیات حفاری').fill(code);
     await dialog.getByRole('button', { name: 'افزودن نفر' }).click();
     const registeredCrew = dialog.locator('.crew-row').nth(0);
@@ -146,10 +147,23 @@ async function run() {
     await page.getByRole('button', { name: 'اعمال فیلتر' }).click();
     const reportRow = page.locator('#tableHost tr[data-report-id]');
     const reportId = await reportRow.getAttribute('data-report-id');
+    assert.equal(await page.getByRole('columnheader', { name: 'ساعت واقعی نفرات' }).count(), 0);
     const saved = await api('drilling_reports', 'get', { id: reportId });
+    assert.equal(Number(saved.data.rig_hours), 4431);
     assert.deepEqual(saved.data.crew.map(row => [row.worker_name_snapshot, row.person_id == null ? null : Number(row.person_id), Number(row.worked_hours)]), [
       ['بهار میرزایی', 42, 12], ['نیروی آزمون دوم', null, 12]
     ]);
+    const depthSort = page.locator('button[data-sort=drill_end_depth]');
+    await depthSort.click();
+    await page.locator('th[aria-sort=ascending]').filter({ has: depthSort }).waitFor();
+    await depthSort.click();
+    await page.locator('th[aria-sort=descending]').filter({ has: depthSort }).waitFor();
+    await page.setViewportSize({ width: 390, height: 850 });
+    const mobileSort = page.locator('#reportSortColumn');
+    assert.equal(await mobileSort.inputValue(), 'drill_end_depth');
+    await mobileSort.selectOption('report_number');
+    await page.locator('th[aria-sort=ascending]').filter({ has: page.locator('button[data-sort=report_number]') }).waitFor();
+    await page.setViewportSize({ width: 1365, height: 850 });
     await page.getByRole('button', { name: 'ویرایش', exact: true }).click();
     assert.equal(await person.inputValue(), 'بهار میرزایی');
     assert.equal(await registeredCrew.getByLabel('سمت', { exact: true }).inputValue(), 'driller');
