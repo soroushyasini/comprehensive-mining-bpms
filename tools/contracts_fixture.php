@@ -55,7 +55,7 @@ if (preg_match('~^/emcore_assets/((?:emcore-ui|contracts)\.(js|css)|fonts/Vazirm
     exit;
 }
 // Asset misses (notably favicon) must not race the API's first session cookie.
-if (!in_array($path,['/fixture/audit-failure','/fixture-letter','/emcore_api/emcore_contracts.php'],true)) {
+if (!in_array($path,['/fixture/audit-failure','/emcore_api/emcore_contracts.php'],true)) {
     http_response_code(404);
     exit;
 }
@@ -63,17 +63,6 @@ session_start();
 $actor=$_SERVER['HTTP_X_CONTRACT_FIXTURE_ACTOR'] ?? $_COOKIE['contract_actor'] ?? 'admin';
 if (isset($actors[$actor])) $_SESSION['USER_LOGGED']=$actors[$actor];
 else unset($_SESSION['USER_LOGGED']);
-if ($path==='/fixture-letter') {
-    $adapter=require __DIR__.'/fixtures/contracts_automation.php';
-    $letter=$adapter('resolve',$actors[$actor] ?? '',['id'=>$_GET['id'] ?? '']);
-    if (!$letter || ($_GET['attachment'] ?? '')==='private' && $actor!=='admin') {
-        http_response_code(404);
-        exit;
-    }
-    header('Content-Type: text/plain; charset=utf-8');
-    echo $letter['subject'];
-    exit;
-}
 if ($path==='/fixture/audit-failure' && $actor==='admin') {
     require $repo.'/emcore_api/_bootstrap.php';
     emcore_db()->prepare('UPDATE fixture_flags SET fail_audit=? WHERE id=1')->execute([($_POST['enabled']??'0')==='1'?1:0]);

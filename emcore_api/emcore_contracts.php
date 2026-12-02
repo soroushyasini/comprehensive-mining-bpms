@@ -3,7 +3,7 @@ require_once __DIR__.'/_contracts_archive.php';
 
 $reads = ['lookups','list','get','category_list','action_list','document_list','version_list','extracted_text','download',
     'history_list','audit_list','evidence_list','source_list','source_download','import_preview','import_status','structure_preview','dashboard','export_list','export_case',
-    'parent_candidates','child_list','statement_list','child_statement_list','statement_get','letter_search','letter_list','letter_open'];
+    'parent_candidates','child_list','statement_list','child_statement_list','statement_get','letter_registries','letter_search','letter_list'];
 $writes = [
     'create'=>['create'],'update'=>['update'],'verify'=>['update'],'archive'=>['update'],'unarchive'=>['update'],
     'delete'=>['delete'],'restore'=>['update','delete'],'party_create'=>['update'],'party_update'=>['update'],'mine_set'=>['update'],
@@ -74,9 +74,9 @@ if (!isset($writes[$action])) {
                 case 'statement_list': $data=ct_statement_list($id,$input); break;
                 case 'child_statement_list': $data=ct_statement_list($id,$input,true); break;
                 case 'statement_get': $data=ct_statement_get($id,$input); break;
+                case 'letter_registries': $data=ct_letter_registries($input); break;
                 case 'letter_search': $data=ct_letter_search($input); break;
                 case 'letter_list': $data=ct_letter_list($id,$input); break;
-                case 'letter_open': $data=ct_letter_open($id,$input); break;
                 case 'document_list': $data=ct_documents($id,$input); break;
                 case 'version_list': $data=ct_versions($id,$input); break;
                 case 'history_list': $data=ct_case_feed('history',$id,$input); break;

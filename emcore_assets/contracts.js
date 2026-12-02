@@ -1086,33 +1086,112 @@
             statementId=result.data.id;
         }));
     }
-    const letterCaption=row=>[row.subject,row.registry_number,row.incoming_number,row.date].filter(Boolean).join(' · ')||'نامهٔ بایگانی‌شده';
-    function letterPicker(id,select) {
-        return archivePicker([
-            ['by','select',[['registry_number','شمارهٔ دبیرخانه'],['incoming_number','شمارهٔ اصل نامهٔ وارده'],['subject','موضوع']],true,'جست‌وجو با'],
-            ['term','search',[],false,'شماره یا موضوع نامه']
-        ],'letter_search',{contract_id:id},letterCaption,select).find('select').val('registry_number').end();
+    let letterFieldSequence=0;
+    function letterSuggest(labelText,fetchRows,caption,onChoose,previewText) {
+        const id='ct-letter-field-'+(++letterFieldSequence);
+        const input=$('<input type="search">').attr({id,autocomplete:'off',maxlength:100,role:'combobox',
+            'aria-autocomplete':'list','aria-expanded':'false','aria-controls':id+'-list'});
+        const list=$('<div class="ec-suggestions">').attr({id:id+'-list',role:'listbox','aria-label':labelText}).prop('hidden',true);
+        const hint=$('<p class="ct-letter-hint" role="status">');
+        const preview=$('<p class="ct-letter-preview" dir="auto">').prop('hidden',true);
+        const host=$('<div class="ct-letter-field">').append($('<label>').attr('for',id).text(labelText),input,list,hint,preview);
+        let revision=0,timer,rows=[],active=-1;
+        function close() {
+            revision++;
+            clearTimeout(timer);
+            list.prop('hidden',true);
+            input.attr('aria-expanded','false').removeAttr('aria-activedescendant');
+            hint.empty();
+            preview.empty().prop('hidden',true);
+            active=-1;
+        }
+        function showPreview(text) { preview.text(text||'').prop('hidden',!text); }
+        function choose(row) {
+            input.val(caption(row));
+            close();
+            onChoose(row);
+        }
+        function search() {
+            close();
+            const version=revision;
+            timer=setTimeout(async()=>{
+                try {
+                    const result=await fetchRows(input.val().trim());
+                    if(version!==revision)return;
+                    rows=result;
+                    list.empty();
+                    rows.forEach((row,i)=>{
+                        const title=caption(row),detail=previewText ? previewText(row) : '';
+                        const item=$('<div>').attr({id:id+'-option-'+i,role:'option','aria-selected':'false'})
+                            .append($('<bdi dir="auto">').text(title));
+                        if(detail)item.attr('aria-label',title+' · '+detail)
+                            .append($('<small class="ct-letter-touch-preview" dir="auto">').text(detail));
+                        list.append(item.on('mousedown',e=>e.preventDefault()).on('click',()=>choose(row))
+                            .on('mouseenter',()=>showPreview(detail)));
+                    });
+                    list.prop('hidden',!rows.length);
+                    input.attr('aria-expanded',String(!!rows.length));
+                    if(!rows.length)hint.text('موردی پیدا نشد.');
+                } catch(err) {
+                    if(version===revision)hint.text(errorText(err));
+                }
+            },160);
+        }
+        list.on('mouseleave',()=>showPreview(active>=0&&previewText ? previewText(rows[active]) : ''));
+        input.on('focus',search).on('blur',close).on('input',()=>{
+            onChoose(null);
+            search();
+        }).on('keydown',e=>{
+            if (e.key==='Escape'&&!list.prop('hidden')) {
+                e.preventDefault();
+                e.stopPropagation();
+                close();
+            }
+            if (e.key==='Enter'&&!list.prop('hidden')) {
+                e.preventDefault();
+                if (active>=0)choose(rows[active]);
+            }
+            if (!['ArrowDown','ArrowUp'].includes(e.key)||list.prop('hidden'))return;
+            e.preventDefault();
+            active=active<0 ? (e.key==='ArrowDown'?0:rows.length-1)
+                : (active+(e.key==='ArrowDown'?1:-1)+rows.length)%rows.length;
+            const option=list.children().attr('aria-selected','false').eq(active).attr('aria-selected','true')[0];
+            input.attr('aria-activedescendant',option.id);
+            option.scrollIntoView({block:'nearest'});
+            showPreview(previewText ? previewText(rows[active]) : '');
+        });
+        return {host,input,reset(){input.val('');close();}};
     }
-    function letterButton(id,payload) {
-        return button('مشاهدهٔ نامه',async t=>{
-            const item=await get('letter_open',{contract_id:id,...payload});
-            const path=new URL(item.path,location.origin);
-            if(path.origin!==location.origin)throw new Error('مسیر نمایش نامه معتبر نیست.');
-            openDialog('نامهٔ سامانهٔ مکاتبات',t).append(paragraph(letterCaption(item)),
-                $('<a class="ec-btn ec-primary" target="_blank" rel="noopener noreferrer">').attr('href',path.href).text('بازکردن در مکاتبات'));
-        },'ct-text-link');
+    function letterPicker(id,select) {
+        let registry=null;
+        const fetch=(action,fields)=>get(action,{contract_id:id,...fields}).then(result=>result.items);
+        const number=letterSuggest('شمارهٔ نامه',term=>fetch('letter_search',{registry_id:registry.id,term}),
+            row=>row.registry_number,select,row=>row.subject);
+        number.input.prop('disabled',true).attr({placeholder:'ابتدا دبیرخانه را انتخاب کنید',dir:'auto'});
+        const offices=letterSuggest('دبیرخانه',term=>fetch('letter_registries',{term}),row=>row.name,row=>{
+            registry=row;
+            number.reset();
+            select(null);
+            number.input.prop('disabled',!row).attr('placeholder',row?'بخشی از شماره را وارد کنید':'ابتدا دبیرخانه را انتخاب کنید');
+            if(row)number.input.trigger('focus');
+        });
+        return $('<div class="ct-letter-picker">').append(offices.host,number.host);
     }
     function letterEditor(id,trigger) {
         openDialog('پیوند نامه از مکاتبات',trigger);
-        const selected=$('<p role="status">');
-        const form=$('<form>').append(selected);
-        const requestId=UI.requestId();
-        let letterId=null;
-        box.append(letterPicker(id,item=>{
-            letterId=item.id;
-            selected.text(letterCaption(item));
-            form.prop('hidden',false).find('button[type=submit]').trigger('focus');
-        }),submit(form.prop('hidden',true),()=>write('letter_link',{contract_id:id,letter_id:letterId,request_id:requestId})));
+        let letterId=null,requestId=UI.requestId();
+        const form=submit($('<form>'),()=>{
+            if (!letterId)throw new Error('شمارهٔ نامه را از پیشنهادها انتخاب کنید.');
+            return write('letter_link',{contract_id:id,letter_id:letterId,request_id:requestId});
+        });
+        const save=form.find('button[type=submit]').prop('disabled',true);
+        form.prepend(letterPicker(id,item=>{
+            const chosen=item ? item.id : null;
+            if(chosen!==letterId)requestId=UI.requestId();
+            letterId=chosen;
+            save.prop('disabled',!letterId);
+        }));
+        box.append(form);
     }
     async function lettersView(target,id,offset) {
         target.append(sectionHead('نامه‌های مرتبط',caps.can_update&&lookups.automation_enabled&&
@@ -1122,11 +1201,14 @@
             return;
         }
         const result=await get('letter_list',{contract_id:id,offset});
-        target.append(table(['موضوع','شمارهٔ دبیرخانه','شمارهٔ وارده','تاریخ','مشاهده'],result.items.map(item=>[
-            item.subject,bidi(item.registry_number,'auto'),bidi(item.incoming_number,'auto'),bidi(item.date,'auto'),
-            toolbar(letterButton(id,{id:item.id}),caps.can_update&&button('برداشتن پیوند',t=>
-                askReason('برداشتن پیوند نامه','letter_unlink',{contract_id:id,id:item.id},t),'ct-text-link'))
-        ]),{name:'نامه‌های مرتبط',emptyTitle:'نامه‌ای برای نمایش در این صفحه نیست.'}));
+        const headers=['دبیرخانه','شمارهٔ نامه','موضوع'];
+        if(caps.can_update)headers.push('عملیات');
+        target.append(table(headers,result.items.map(item=>{
+            const cells=[value(item.registry_name),bidi(item.registry_number,'auto'),value(item.subject)];
+            if(caps.can_update)cells.push(button('برداشتن پیوند',t=>
+                askReason('برداشتن پیوند نامه','letter_unlink',{contract_id:id,id:item.id},t),'ct-text-link'));
+            return cells;
+        }),{name:'نامه‌های مرتبط',emptyTitle:'نامه‌ای برای نمایش در این صفحه نیست.'}));
         pager(target,offset,result.more,position=>render(position));
     }
     async function statementEventEditor(row,trigger) {
@@ -1154,13 +1236,7 @@
         const evidence=$('<div>').append(version,upload&&upload.host);
         let letterId=null;
         if (lookups.automation_enabled) {
-            const selected=$('<p role="status">');
-            const clear=button('برداشتن انتخاب',()=>{letterId=null;selected.text('');clear.prop('hidden',true);},'ct-text-link').prop('hidden',true);
-            evidence.append(disclosure('انتخاب نامه از مکاتبات',[letterPicker(id,item=>{
-                letterId=item.id;
-                selected.text('نامهٔ انتخاب‌شده · '+letterCaption(item));
-                clear.prop('hidden',false).trigger('focus');
-            }),selected,clear]));
+            evidence.append(disclosure('انتخاب نامه از مکاتبات',letterPicker(id,item=>{letterId=item ? item.id : null;})));
         }
         form.append(disclosure('مدرک و نامه',evidence));
         const requestId=UI.requestId();
@@ -1190,9 +1266,10 @@
                     $('<h3>').text(value(event.kind,true)),toolbar(bidi(UI.persianDigits(event.happened_fa)),
                         event.outcome&&badge(event.outcome),$('<span>').text(owner(event.created_by))),
                     event.notes&&paragraph(event.notes).attr('dir','auto'),
-                    toolbar(event.version_id&&button(event.original_filename||'دریافت مدرک',()=>transfer('download',
-                        {contract_id:id,document_id:event.document_id,version_id:event.version_id}),'ct-text-link'),
-                        Number(event.has_letter)&&lookups.automation_enabled&&letterButton(id,{statement_id:row.id,event_id:event.id}))
+                    event.letter_reference&&$('<p>').append('نامهٔ مرتبط · ',
+                        bidi([event.letter_reference.registry_name,event.letter_reference.registry_number].filter(Boolean).join(' · '),'auto')),
+                    event.version_id&&button(event.original_filename||'دریافت مدرک',()=>transfer('download',
+                        {contract_id:id,document_id:event.document_id,version_id:event.version_id}),'ct-text-link')
                 ));
             }
             pager(target,offset,data.events.more,position=>render(position));

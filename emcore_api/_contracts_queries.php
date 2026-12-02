@@ -11,7 +11,7 @@ function ct_lookups()
         'persons'=>ct_all("SELECT id,CONCAT_WS(' ',first_name,last_name) AS name FROM emcore_persons WHERE deleted_at IS NULL ORDER BY name,id"),
         'mines'=>ct_all('SELECT id,mine_name AS name FROM emcore_mines WHERE deleted_at IS NULL ORDER BY mine_name,id'),
         'actor_uid'=>ct_actor(),'extensions'=>['pdf','doc','docx','xls','xlsx','jpg','jpeg','png','bmp'],
-        'max_upload_bytes'=>50*1024*1024,'ui_version'=>5,'automation_enabled'=>(bool)getenv('EMCORE_CONTRACTS_AUTOMATION_ADAPTER'),
+        'max_upload_bytes'=>50*1024*1024,'ui_version'=>5,'automation_enabled'=>ct_letter_enabled(),
         'contract_types'=>array_column(ct_all("SELECT DISTINCT contract_type FROM emcore_contracts WHERE deleted_at IS NULL AND merged_into IS NULL AND contract_type IS NOT NULL ORDER BY contract_type LIMIT 500"),'contract_type'),
         'open_actions'=>(int)ct_one("SELECT COUNT(*) AS n FROM emcore_contract_actions a JOIN emcore_contracts c ON c.id=a.contract_id WHERE a.status IN ('open','in_progress') AND c.deleted_at IS NULL AND c.merged_into IS NULL")['n']
     ];

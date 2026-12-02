@@ -25,6 +25,14 @@
 .emcore-contracts .ct-archive-picker { display: grid; gap: .5rem; margin-block: .5rem; }
 .emcore-contracts .ct-archive-picker > button { justify-self: start; }
 .emcore-contracts .ct-picker-results { display: flex; flex-wrap: wrap; gap: .375rem; }
+.emcore-contracts .ct-letter-picker { display: grid; gap: .75rem; }
+.emcore-contracts .ct-letter-field .ec-suggestions { position: static; max-height: 11rem; border-radius: 0 0 6px 6px; }
+.emcore-contracts .ct-letter-field .ct-letter-hint:empty { display: none; }
+.emcore-contracts .ct-letter-field .ct-letter-preview { margin-block: .4rem 0; padding: .4rem .65rem; border-inline-start: 3px solid var(--ct-interactive); background: var(--ct-positive-bg); overflow-wrap: anywhere; }
+.emcore-contracts .ct-letter-field .ct-letter-touch-preview { display: none; }
+@media (hover: none) {
+    .emcore-contracts .ct-letter-field .ct-letter-touch-preview { display: block; color: var(--ct-muted); overflow-wrap: anywhere; }
+}
 .emcore-contracts .ct-masthead {
     display: flex;
     align-items: center;
