@@ -29,6 +29,15 @@
 .emcore-drilling-reports .filters { padding: 16px 20px 8px; }
 .emcore-drilling-reports .field { display: grid; align-content: start; gap: 4px; min-width: 0; }
 .emcore-drilling-reports .field label { margin: 0; font-size: 14px; }
+.emcore-drilling-reports .dr-report-date > input { padding-right: 50px; text-align: right; }
+.emcore-drilling-reports .dr-report-date > .ec-date-trigger {
+    position: absolute; top: 0; right: 0; width: 44px; height: 100%; padding: 0;
+    display: grid; place-items: center; border: 0; background: transparent; color: #30541c;
+}
+.emcore-drilling-reports .dr-report-date > .ec-date-trigger:focus-visible { outline-offset: -3px; }
+.emcore-drilling-reports .dr-report-date > .ec-calendar {
+    right: 0; left: auto; width: min(320px, calc(100vw - 72px)); z-index: 20;
+}
 .emcore-drilling-reports .span-2 { grid-column: span 2; }
 .emcore-drilling-reports .span-4 { grid-column: 1 / -1; }
 .emcore-drilling-reports .toolbar { padding: 8px 20px 12px; justify-content: space-between; }

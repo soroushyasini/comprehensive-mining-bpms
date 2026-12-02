@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="/emcore_assets/emcore-ui.css">
-  <link rel="stylesheet" href="/emcore_assets/drilling-reports.css?v=2">
+  <link rel="stylesheet" href="/emcore_assets/drilling-reports.css?v=2.1">
 </head>
 <body>
 <section class="emcore-ui emcore-drilling-reports" lang="fa" dir="rtl" aria-labelledby="drTitle">
@@ -73,7 +73,13 @@
           <div class="field dr-picker"><label for="fBoreholeSearch">گمانه (اجباری)</label><input type="hidden" id="fBorehole"><input id="fBoreholeSearch" type="search" role="combobox" autocomplete="off" aria-required="true" aria-autocomplete="list" aria-expanded="false" aria-controls="fBoreholeSuggestions" placeholder="کد گمانه را تایپ کنید"><div id="fBoreholeSuggestions" class="dr-options" role="listbox" aria-label="گمانه‌های پیشنهادی" hidden></div></div>
           <div class="field"><label for="fRig">دستگاه حفاری *</label><select id="fRig"></select></div>
           <div class="field"><label for="fShift">شیفت *</label><select id="fShift"><option value="DAY">روز</option><option value="NIGHT">شب</option></select></div>
-          <div class="field"><label for="fDate">تاریخ شمسی *</label><input id="fDate" placeholder="1405/01/01"></div>
+          <div class="field">
+            <label for="fDate">تاریخ شمسی *</label>
+            <div class="dr-report-date">
+              <input id="fDate" dir="ltr" autocomplete="off" aria-required="true" placeholder="1405/01/01">
+              <svg id="fDateIcon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" hidden><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2"/></svg>
+            </div>
+          </div>
           <div class="field"><label for="fStartTime">ساعت شروع</label><input id="fStartTime" placeholder="07:00"></div>
           <div class="field"><label for="fEndTime">ساعت پایان</label><input id="fEndTime" placeholder="19:00"></div>
           <div class="field"><label for="fRigHours">قرائت شمارنده دستگاه (ساعت)</label><input id="fRigHours" type="number" min="0" max="9999999999.99" step="0.01" placeholder="مثلاً 4431"></div>
@@ -171,6 +177,16 @@
   var crewRowSequence = 0;
   var manualCrewValue = 'manual';
   var fullShiftHours = '12';
+  var ui = window.EmcoreUI;
+  var tehranDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' });
+  var reportDatePicker = new ui.DatePicker($('#fDate')[0], {
+    today: function () {
+      var date = {};
+      tehranDate.formatToParts(new Date()).forEach(function (part) { date[part.type] = part.value; });
+      return ui.todayFromGregorian([date.year, date.month, date.day].join('-'));
+    }
+  });
+  var reportDateTrigger = $('#fDate').siblings('.ec-date-trigger').empty().append($('#fDateIcon').removeAttr('hidden'));
 
   var reportColumns = [
     ['report_number', 'شمارهٔ گزارش'], ['report_date', 'تاریخ'], ['shift', 'شیفت'],
@@ -552,6 +568,8 @@
 
   function resetForm() {
     modalReadOnly = false;
+    reportDatePicker.close();
+    reportDateTrigger.prop('disabled', false);
     savedImages = []; pendingImages = []; removedImages.clear(); $('#reportImages').val(''); renderImages();
     $('#checklist .archived-check').closest('.check-item').remove();
     $('#editId,#lockVersion').val('');
@@ -626,6 +644,7 @@
       savedImages = r.images || []; renderImages();
       if (readOnly) {
         $('#modalCard').addClass('read-only');
+        reportDateTrigger.prop('disabled', true);
         $('#overlay .emcore-modal-body input,#overlay .emcore-modal-body select,#overlay .emcore-modal-body textarea,#addCrewBtn').prop('disabled', true);
         $('#crewList .btn-danger,#saveBtn,#addCrewBtn').hide(); $('#cancelBtn').text('بستن');
       }
@@ -638,7 +657,7 @@
 
   function closeModal() { if (overlay.open && !saving) overlay.close(); }
   $(overlay).on('cancel', function (event) { if (saving) event.preventDefault(); }).on('close', function () {
-    releaseImages(); minePicker.close(); boreholePicker.close();
+    releaseImages(); minePicker.close(); boreholePicker.close(); reportDatePicker.close();
     if (opener && document.contains(opener)) opener.focus({ preventScroll: true });
   });
   function updateDepth() {
@@ -692,7 +711,7 @@
     $('#checklist input:not(.archived-check):checked').each(function () { checked.push($(this).data('key')); });
     return {
       id: $('#editId').val(), lock_version: $('#lockVersion').val(), borehole_id: $('#fBorehole').val(), rig_id: $('#fRig').val(),
-      report_date_fa: value('#fDate'), shift: $('#fShift').val(), start_time: value('#fStartTime'), end_time: value('#fEndTime'),
+      report_date_fa: ui.latinDigits(value('#fDate')), shift: $('#fShift').val(), start_time: value('#fStartTime'), end_time: value('#fEndTime'),
       rig_hours: value('#fRigHours'), legacy_form_serial: value('#fLegacySerial'), drill_start_depth: value('#fDepthStart'),
       drill_end_depth: value('#fDepthEnd'), corebox_start: value('#fCoreStart'), corebox_end: value('#fCoreEnd'),
       operation_state: $('#fState').val(), stop_causes: value('#fStopCauses'), stop_duration_hours: value('#fStopDuration'),
