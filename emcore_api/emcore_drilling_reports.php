@@ -152,6 +152,7 @@ function emcore_drilling_fetch_report($db, $id, $includeDeleted = false)
                    r.borehole_id, r.rig_id, r.report_date_fa, r.report_date_en,
                    r.shift, r.start_time, r.end_time, r.rig_hours,
                    r.drill_start_depth, r.drill_end_depth, r.drill_amount,
+                   r.pq_start_depth, r.pq_end_depth, (r.pq_start_depth IS NOT NULL) AS has_pq,
                    r.corebox_start, r.corebox_end, r.water_amount, r.diesel_amount,
                    r.oil_amount, r.supermix_amount, r.bentonite_amount, r.soda_amount,
                    r.cement_amount, r.lv_pack, r.operation_state, r.stop_causes,
@@ -478,6 +479,7 @@ if ($action === 'list') {
         'drill_end_depth' => 'r.drill_end_depth',
         'drill_amount' => 'r.drill_amount',
         'operation_state' => "CASE r.operation_state WHEN 'drilling' THEN 1 WHEN 'partially_stopped' THEN 2 ELSE 3 END",
+        'has_pq' => '(r.pq_start_depth IS NOT NULL)',
     ];
     if (!isset($sortColumns[$sort]) || !in_array($direction, ['asc', 'desc'], true)) {
         throw new EmcoreHttpException(422, 'ستون یا جهت مرتب‌سازی معتبر نیست.');
@@ -504,6 +506,7 @@ if ($action === 'list') {
     $sql = "SELECT r.id, r.legacy_id, r.report_number, r.legacy_form_serial,
                    r.report_date_fa, r.shift, r.rig_hours, r.drill_start_depth,
                    r.drill_end_depth, r.drill_amount, r.operation_state,
+                   (r.pq_start_depth IS NOT NULL) AS has_pq,
                    r.stop_duration_hours, r.updated_at, r.lock_version, b.borehole_code, b.mine_id,
                    m.mine_name, g.serial_number AS rig_serial,
                    (SELECT COUNT(*) FROM emcore_drilling_report_crew c WHERE c.report_id = r.id) AS crew_count,
@@ -597,6 +600,16 @@ if ($operationState === 'no_drilling' && $drillEndUnits !== $drillStartUnits) {
     throw new EmcoreHttpException(422, 'در وضعیت بدون حفاری، عمق شروع و پایان باید برابر باشند');
 }
 
+$pqProvided = array_key_exists('has_pq', $_POST);
+$pqStart = $pqEnd = null;
+if ($pqProvided && emcore_post_bool('has_pq') === 1) {
+    $pqStart = emcore_drilling_decimal('pq_start_depth', true, 10, 2);
+    $pqEnd = emcore_drilling_decimal('pq_end_depth', true, 10, 2);
+    if (emcore_drilling_decimal_units($pqEnd, 2) < emcore_drilling_decimal_units($pqStart, 2)) {
+        throw new EmcoreHttpException(422, 'عمق پایان PQ نمی‌تواند کمتر از عمق شروع PQ باشد.');
+    }
+}
+
 $stopCauses = emcore_string('stop_causes', false, 255);
 $stopDuration = emcore_drilling_decimal('stop_duration_hours', false, 3, 2);
 if ($operationState === 'drilling') {
@@ -641,6 +654,8 @@ $values = [
     ':drill_start_depth' => $drillStart,
     ':drill_end_depth' => $drillEnd,
     ':drill_amount' => $drillAmount,
+    ':pq_start_depth' => $pqStart,
+    ':pq_end_depth' => $pqEnd,
     ':corebox_start' => $coreboxStart,
     ':corebox_end' => $coreboxEnd,
     ':water_amount' => emcore_drilling_decimal('water_amount', false, 11, 3) ?: '0',
@@ -671,7 +686,7 @@ try {
             "INSERT INTO emcore_drilling_reports
                 (legacy_form_serial, borehole_id, rig_id, report_date_fa, report_date_en,
                  shift, start_time, end_time, rig_hours, drill_start_depth, drill_end_depth,
-                 drill_amount, corebox_start, corebox_end, water_amount, diesel_amount,
+                 drill_amount, pq_start_depth, pq_end_depth, corebox_start, corebox_end, water_amount, diesel_amount,
                  oil_amount, supermix_amount, bentonite_amount, soda_amount, cement_amount,
                  lv_pack, operation_state, stop_causes, stop_duration_hours,
                  incoming_equipment, outgoing_equipment, checklist_notes,
@@ -679,7 +694,7 @@ try {
              VALUES
                 (:legacy_form_serial, :borehole_id, :rig_id, :report_date_fa, :report_date_en,
                  :shift, :start_time, :end_time, :rig_hours, :drill_start_depth, :drill_end_depth,
-                 :drill_amount, :corebox_start, :corebox_end, :water_amount, :diesel_amount,
+                 :drill_amount, :pq_start_depth, :pq_end_depth, :corebox_start, :corebox_end, :water_amount, :diesel_amount,
                  :oil_amount, :supermix_amount, :bentonite_amount, :soda_amount, :cement_amount,
                  :lv_pack, :operation_state, :stop_causes, :stop_duration_hours,
                  :incoming_equipment, :outgoing_equipment, :checklist_notes,
@@ -715,6 +730,10 @@ try {
     $before = emcore_drilling_fetch_report($db, $id);
     if ($images || $removeImageIds) $before['images'] = emcore_drilling_report_images($db, $id);
     emcore_drilling_assert_references($db, $boreholeId, $rigId, $before);
+    if (!$pqProvided) {
+        $values[':pq_start_depth'] = $before['pq_start_depth'];
+        $values[':pq_end_depth'] = $before['pq_end_depth'];
+    }
     $values[':id'] = $id;
     $values[':lock_version'] = $expectedVersion;
     $stmt = $db->prepare(
@@ -724,6 +743,7 @@ try {
             shift = :shift, start_time = :start_time, end_time = :end_time,
             rig_hours = :rig_hours, drill_start_depth = :drill_start_depth,
             drill_end_depth = :drill_end_depth, drill_amount = :drill_amount,
+            pq_start_depth = :pq_start_depth, pq_end_depth = :pq_end_depth,
             corebox_start = :corebox_start, corebox_end = :corebox_end,
             water_amount = :water_amount, diesel_amount = :diesel_amount,
             oil_amount = :oil_amount, supermix_amount = :supermix_amount,

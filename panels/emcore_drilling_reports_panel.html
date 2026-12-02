@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="/emcore_assets/emcore-ui.css">
-  <link rel="stylesheet" href="/emcore_assets/drilling-reports.css?v=2.1">
+  <link rel="stylesheet" href="/emcore_assets/drilling-reports.css?v=2.2">
 </head>
 <body>
 <section class="emcore-ui emcore-drilling-reports" lang="fa" dir="rtl" aria-labelledby="drTitle">
@@ -98,6 +98,13 @@
           <div class="field"><label for="fCoreEnd">پایان کورباکس</label><input id="fCoreEnd" type="number" step="1"></div>
           <div id="stopCauseField" class="field span-2"><label for="fStopCauses">علت توقف / عدم حفاری *</label><input id="fStopCauses" placeholder="آب، سوخت، تعمیرات، جابجایی، سایر"></div>
           <div id="stopDurationField" class="field"><label for="fStopDuration">مدت توقف (ساعت) *</label><input id="fStopDuration" type="number" min="0" max="12" step="0.25"></div>
+          <div class="pq-fields span-4">
+            <label class="pq-toggle" for="fHasPq"><input id="fHasPq" type="checkbox" aria-controls="pqDepthFields"> حفاری PQ</label>
+            <div id="pqDepthFields" class="pq-depths grid" hidden>
+              <div class="field"><label for="fPqDepthStart">عمق شروع PQ *</label><input id="fPqDepthStart" type="number" min="0" max="9999999999.99" step="0.01"></div>
+              <div class="field"><label for="fPqDepthEnd">عمق پایان PQ *</label><input id="fPqDepthEnd" type="number" min="0" max="9999999999.99" step="0.01"></div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -192,7 +199,7 @@
     ['report_number', 'شمارهٔ گزارش'], ['report_date', 'تاریخ'], ['shift', 'شیفت'],
     ['mine', 'معدن'], ['borehole', 'گمانه'], ['rig', 'دستگاه'],
     ['drill_start_depth', 'عمق شروع'], ['drill_end_depth', 'عمق پایان'], ['drill_amount', 'حفاری'],
-    ['operation_state', 'وضعیت']
+    ['operation_state', 'وضعیت'], ['has_pq', 'حفاری PQ']
   ];
 
   var roles = [
@@ -311,6 +318,9 @@
   }, 'معدنی پیدا نشد.');
   function stateLabel(value) { return value === 'no_drilling' ? 'بدون حفاری' : value === 'partially_stopped' ? 'با توقف' : 'حفاری'; }
   function stateClass(value) { return value === 'no_drilling' ? 'badge-none' : value === 'partially_stopped' ? 'badge-partial' : 'badge-drilling'; }
+  function pqBadge(hasPq) {
+    return $('<span>').addClass('badge ' + (hasPq ? 'badge-pq-yes' : 'badge-pq-no')).text(hasPq ? 'دارد' : 'ندارد');
+  }
   function shiftLabel(value) { return value === 'NIGHT' ? 'شب' : 'روز'; }
 
   function fillMineSelect(select, blankLabel) {
@@ -418,8 +428,13 @@
     var body = $('<tbody>');
     $.each(rows, function (_, row) {
       var tr = $('<tr>').attr('data-report-id', row.id);
+      var hasPq = Number(row.has_pq) === 1;
       var identity = $('<td>').append($('<bdi>').addClass('report-key').text(row.report_number || ('#' + row.id)));
-      identity.append($('<div>').addClass('compact-meta').append($('<bdi>').text(row.mine_name), document.createTextNode(' · '), $('<bdi>').text(row.borehole_code), $('<br>'), $('<bdi>').text(row.report_date_fa), document.createTextNode(' · ' + stateLabel(row.operation_state))));
+      identity.append($('<div>').addClass('compact-meta').append(
+        $('<bdi>').text(row.mine_name), document.createTextNode(' · '), $('<bdi>').text(row.borehole_code), $('<br>'),
+        $('<bdi>').text(row.report_date_fa), document.createTextNode(' · ' + stateLabel(row.operation_state)),
+        $('<div>').addClass('compact-pq').append(document.createTextNode('حفاری PQ '), pqBadge(hasPq))
+      ));
       tr.append(identity);
       tr.append($('<td>').attr('dir', 'ltr').text(row.report_date_fa));
       tr.append($('<td>').text(shiftLabel(row.shift)));
@@ -430,6 +445,7 @@
       tr.append($('<td>').addClass('number').text(number(row.drill_end_depth)));
       tr.append($('<td>').addClass('number').text(number(row.drill_amount)));
       tr.append($('<td>').append($('<span>').addClass('badge ' + stateClass(row.operation_state)).text(stateLabel(row.operation_state))));
+      tr.append($('<td>').append(pqBadge(hasPq)));
       tr.children().slice(1).addClass('wide-report-col');
       var actions = $('<div>').addClass('row-actions');
       actions.append($('<button>').attr('type', 'button').addClass('btn btn-light btn-small report-view').text('مشاهده').on('click', function () { openView(row.id, this); }));
@@ -580,12 +596,14 @@
     $('#fShift').val('DAY'); $('#fDate,#fRigHours,#fLegacySerial,#fCoreStart,#fCoreEnd,#fStopCauses,#fStopDuration,#fLvPack').val('');
     $('#fStartTime').val('07:00'); $('#fEndTime').val('19:00');
     $('#fDepthStart,#fDepthEnd,#fWater,#fDiesel,#fOil,#fSupermix,#fBentonite,#fSoda,#fCement').val('0');
+    $('#fHasPq').prop('checked', false);
+    $('#fPqDepthStart,#fPqDepthEnd').val('');
     $('#fState').val('drilling');
     $('#fIncoming,#fOutgoing,#fChecklistNotes,#fDescription,#fIssues').val('');
     $('#crewList').empty();
     $('#checklist input').prop('checked', false);
     $('#modalError').hide().text('');
-    updateState(); updateDepth();
+    updateState(); updateDepth(); updatePqFields();
   }
 
   function showModal(trigger) {
@@ -622,6 +640,8 @@
       $('#fStartTime').val((r.start_time || '').substring(0, 5)); $('#fEndTime').val((r.end_time || '').substring(0, 5));
       $('#fRigHours').val(r.rig_hours); $('#fLegacySerial').val(r.legacy_form_serial);
       $('#fDepthStart').val(r.drill_start_depth); $('#fDepthEnd').val(r.drill_end_depth);
+      $('#fHasPq').prop('checked', Number(r.has_pq) === 1);
+      $('#fPqDepthStart').val(r.pq_start_depth ?? ''); $('#fPqDepthEnd').val(r.pq_end_depth ?? '');
       $('#fCoreStart').val(r.corebox_start); $('#fCoreEnd').val(r.corebox_end); $('#fState').val(r.operation_state);
       $('#fStopCauses').val(r.stop_causes); $('#fStopDuration').val(r.stop_duration_hours);
       $('#fWater').val(r.water_amount); $('#fDiesel').val(r.diesel_amount); $('#fOil').val(r.oil_amount);
@@ -639,7 +659,7 @@
         }
         if (Number(item.is_checked) === 1) input.prop('checked', true);
       });
-      updateState(); updateDepth();
+      updateState(); updateDepth(); updatePqFields();
       modalReadOnly = readOnly;
       savedImages = r.images || []; renderImages();
       if (readOnly) {
@@ -670,6 +690,12 @@
     $('#stopDurationField').toggle(state === 'partially_stopped');
     if (state === 'drilling') $('#fStopCauses,#fStopDuration').val('');
     if (state === 'no_drilling') { $('#fDepthEnd').val($('#fDepthStart').val()); $('#fStopDuration').val(''); updateDepth(); }
+  }
+
+  function updatePqFields() {
+    var enabled = $('#fHasPq').prop('checked');
+    $('#pqDepthFields').prop('hidden', !enabled);
+    $('#fPqDepthStart,#fPqDepthEnd').prop('required', enabled);
   }
 
   function collectCrew() {
@@ -708,12 +734,15 @@
   function value(id) { return $.trim($(id).val()); }
   function formData(crew) {
     var checked = [];
+    var hasPq = $('#fHasPq').prop('checked');
     $('#checklist input:not(.archived-check):checked').each(function () { checked.push($(this).data('key')); });
     return {
       id: $('#editId').val(), lock_version: $('#lockVersion').val(), borehole_id: $('#fBorehole').val(), rig_id: $('#fRig').val(),
       report_date_fa: ui.latinDigits(value('#fDate')), shift: $('#fShift').val(), start_time: value('#fStartTime'), end_time: value('#fEndTime'),
       rig_hours: value('#fRigHours'), legacy_form_serial: value('#fLegacySerial'), drill_start_depth: value('#fDepthStart'),
       drill_end_depth: value('#fDepthEnd'), corebox_start: value('#fCoreStart'), corebox_end: value('#fCoreEnd'),
+      has_pq: hasPq ? '1' : '0',
+      pq_start_depth: hasPq ? value('#fPqDepthStart') : '', pq_end_depth: hasPq ? value('#fPqDepthEnd') : '',
       operation_state: $('#fState').val(), stop_causes: value('#fStopCauses'), stop_duration_hours: value('#fStopDuration'),
       water_amount: value('#fWater'), diesel_amount: value('#fDiesel'), oil_amount: value('#fOil'),
       supermix_amount: value('#fSupermix'), bentonite_amount: value('#fBentonite'), soda_amount: value('#fSoda'),
@@ -730,6 +759,16 @@
       var mineMissing = !$('#fMine').val();
       $('#modalError').text(mineMissing ? 'معدن را از پیشنهادها انتخاب کنید.' : 'گمانه را از پیشنهادها انتخاب کنید.').show();
       (mineMissing ? minePicker : boreholePicker).invalid(); return;
+    }
+    if ($('#fHasPq').prop('checked')) {
+      var start = document.getElementById('fPqDepthStart');
+      var end = document.getElementById('fPqDepthEnd');
+      if (!start.reportValidity() || !end.reportValidity()) return;
+      if (end.valueAsNumber < start.valueAsNumber) {
+        $('#modalError').text('عمق پایان PQ نمی‌تواند کمتر از عمق شروع PQ باشد.').show();
+        end.focus();
+        return;
+      }
     }
     var crew = collectCrew();
     if (crew === null) return;
@@ -772,6 +811,7 @@
   $('#fShift').on('change', function () { if ($(this).val() === 'DAY') { $('#fStartTime').val('07:00'); $('#fEndTime').val('19:00'); } else { $('#fStartTime').val('19:00'); $('#fEndTime').val('07:00'); } });
   $('#fDepthStart,#fDepthEnd').on('input', function () { if ($('#fState').val() === 'no_drilling') $('#fDepthEnd').val($('#fDepthStart').val()); updateDepth(); });
   $('#fState').on('change', updateState);
+  $('#fHasPq').on('change', updatePqFields);
   $('#addCrewBtn').on('click', function () { addCrewRow(); });
   $('#addBtn').on('click', openCreate); $('#saveBtn').on('click', saveReport);
   $('#closeTop,#cancelBtn').on('click', closeModal);

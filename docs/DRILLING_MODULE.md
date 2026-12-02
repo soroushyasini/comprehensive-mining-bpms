@@ -99,9 +99,11 @@ List filters:
 - `page`
 - `page_size` (maximum 200)
 
-The report list accepts optional `sort` and `direction` (`asc` or `desc`). Sort keys are `report_number`, `report_date`, `shift`, `mine`, `borehole`, `rig`, `drill_start_depth`, `drill_end_depth`, `drill_amount`, and `operation_state`. Sorting applies to the filtered result before pagination. The default is newest date first, then shift and descending report ID. Other keys break ties by newest date and descending report ID.
+The report list accepts optional `sort` and `direction` (`asc` or `desc`). Sort keys are `report_number`, `report_date`, `shift`, `mine`, `borehole`, `rig`, `drill_start_depth`, `drill_end_depth`, `drill_amount`, `operation_state`, and `has_pq`. Sorting applies to the filtered result before pagination. The default is newest date first, then shift and descending report ID. Other keys break ties by newest date and descending report ID.
 
 The optional `rig_hours` value is the cumulative hour-meter reading displayed by the machine, recorded as a nonnegative decimal with up to two decimal places.
+
+PQ drilling is an optional interval with its own `pq_start_depth` and `pq_end_depth`, both nonnegative decimals with up to two decimal places. The end depth must be at least the start depth. The primary `drill_amount` calculation uses the primary interval. List and detail responses derive `has_pq` from the saved interval. Set `has_pq=1` with both depths to save the interval or `has_pq=0` to clear it. An update that omits the flag preserves the stored interval.
 
 ## Legacy source mapping
 

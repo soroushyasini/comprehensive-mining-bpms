@@ -103,6 +103,16 @@ async function run() {
     await dialog.getByLabel('دستگاه حفاری *', { exact: true }).selectOption(String(reportLookups.data.rigs[0].id));
     await dialog.getByLabel('تاریخ شمسی *', { exact: true }).fill('1403/01/02');
     await dialog.getByLabel('قرائت شمارنده دستگاه (ساعت)').fill('4431');
+    const pq = dialog.getByRole('checkbox', { name: 'حفاری PQ' });
+    const pqStart = dialog.getByLabel('عمق شروع PQ *', { exact: true });
+    const pqEnd = dialog.getByLabel('عمق پایان PQ *', { exact: true });
+    assert.equal(await pqStart.isVisible(), false);
+    await pq.check();
+    await pqStart.fill('200.25');
+    await pqEnd.fill('199.99');
+    await save.click();
+    await dialog.getByRole('alert').getByText('عمق پایان PQ نمی‌تواند کمتر از عمق شروع PQ باشد.').waitFor();
+    await pqEnd.fill('205.50');
     await dialog.getByLabel('شرح عملیات حفاری').fill(code);
     await dialog.getByRole('button', { name: 'افزودن نفر' }).click();
     const registeredCrew = dialog.locator('.crew-row').nth(0);
@@ -150,6 +160,10 @@ async function run() {
     assert.equal(await page.getByRole('columnheader', { name: 'ساعت واقعی نفرات' }).count(), 0);
     const saved = await api('drilling_reports', 'get', { id: reportId });
     assert.equal(Number(saved.data.rig_hours), 4431);
+    assert.deepEqual([Number(saved.data.has_pq), Number(saved.data.pq_start_depth), Number(saved.data.pq_end_depth)], [1, 200.25, 205.5]);
+    const pqBadge = reportRow.locator('td.wide-report-col .badge-pq-yes');
+    await pqBadge.waitFor();
+    assert.equal(await pqBadge.textContent(), 'دارد');
     assert.deepEqual(saved.data.crew.map(row => [row.worker_name_snapshot, row.person_id == null ? null : Number(row.person_id), Number(row.worked_hours)]), [
       ['بهار میرزایی', 42, 12], ['نیروی آزمون دوم', null, 12]
     ]);
@@ -165,6 +179,8 @@ async function run() {
     await page.locator('th[aria-sort=ascending]').filter({ has: page.locator('button[data-sort=report_number]') }).waitFor();
     await page.setViewportSize({ width: 1365, height: 850 });
     await page.getByRole('button', { name: 'ویرایش', exact: true }).click();
+    assert.ok(await pq.isChecked());
+    assert.deepEqual([Number(await pqStart.inputValue()), Number(await pqEnd.inputValue())], [200.25, 205.5]);
     assert.equal(await person.inputValue(), 'بهار میرزایی');
     assert.equal(await registeredCrew.getByLabel('سمت', { exact: true }).inputValue(), 'driller');
     assert.equal(await manualName.inputValue(), 'نیروی آزمون دوم');
@@ -173,6 +189,8 @@ async function run() {
     await dialog.locator('.report-image').filter({ hasText: 'good.png' }).getByRole('button', { name: 'برداشتن' }).click();
     await save.click(); await dialog.waitFor({ state: 'hidden' });
     await page.getByRole('button', { name: 'مشاهده', exact: true }).click();
+    assert.ok(await pq.isChecked());
+    assert.ok(await pqStart.isDisabled());
     const card = dialog.locator('.report-image').filter({ hasText: 'second.jpg' });
     await card.getByRole('button', { name: 'پیش‌نمایش' }).click();
     await card.getByRole('img', { name: 'second.jpg' }).evaluate((node) => node.decode());

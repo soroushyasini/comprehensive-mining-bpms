@@ -1,5 +1,11 @@
 # Drilling module deployment runbook
 
+## ثبت حفاری PQ
+
+1. فایل `031_emcore_drilling_report_pq_depths.sql` را روی دیتابیس EMCORE اجرا کنید.
+2. `emcore_drilling_reports.php` و `drilling-reports.css` را منتشر کنید و WebControl گزارش روزانه را با `emcore_drilling_reports_panel.html` به‌روزرسانی کنید.
+3. یک گزارش دارای PQ ثبت کنید و عمق‌ها را پس از بازکردن گزارش بررسی کنید. یک گزارش فاقد PQ را هم باز کنید و نشان «ندارد» را در فهرست بررسی کنید.
+
 ## پرسنل حفاری
 
 1. مهاجرت `029_emcore_drilling_personnel.sql` را در دیتابیس EMCORE اجرا کنید. فهرست اولیه از رکوردهای ایجاد شخص در تاریخچه واردات حفاری ساخته می‌شود. در محیط `wf_pishro` انتظار می‌رود ۴۹ عضو اولیه دیده شوند.
