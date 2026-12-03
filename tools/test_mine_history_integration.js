@@ -19,9 +19,43 @@ function upload(record,name='report.pdf',content=pdf,request=rid(),version=recor
  const data=new FormData();for(const [k,v] of Object.entries({mine_id:record.mine_id,id:record.id,lock_version:version,request_id:request}))data.set(k,String(v));
  data.set('file',new Blob([content],{type:'application/pdf'}),name);return data;
 }
+async function checkMineStatuses(admin) {
+ const minesEndpoint = '/emcore_api/emcore_mines.php';
+ const call = (action, data, status) => admin.call(action, data, status, minesEndpoint);
+ const mine = {company_id: 1, mine_name: 'آزمون وضعیت معدن', mineral_type: 'مس'};
+ const statuses = [
+  'دارای پروانه اکتشاف', 'دارای گواهی کشف', 'دارای پروانه بهره‌برداری',
+  'در حال دریافت پروانه اکتشاف', 'در حال دریافت گواهی کشف', 'در حال دریافت پروانه بهره‌برداری',
+  'ابطال', 'تعیین تکلیف', 'فاقد اطلاعات'
+ ];
+ for (const status of statuses) {
+  const {id} = await call('create', {...mine, status}, 201);
+  const {data} = await call('get', {id});
+  check(data.status === status, `new status persists: ${status}`);
+  await call('delete', {id});
+ }
+ const {id: spellingId} = await call('create', {...mine, status: 'دارای پروانه بهره برداری'}, 201);
+ check((await call('get', {id: spellingId})).data.status === 'دارای پروانه بهره‌برداری', 'old spelling saved with a half-space');
+ await call('delete', {id: spellingId});
+ await call('create', {...mine, status: 'وضعیت نامعتبر'}, 422);
+ await call('update', {...mine, id: 1, status: 'وضعیت نامعتبر'}, 422);
+ for (const [id, status, relationship_type] of [[4, 'در حال تمدید', 'owned'], [5, 'منقضی', 'contractor']]) {
+  const {data: original} = await call('get', {id});
+  const update = {...mine, id, mine_name: original.mine_name, relationship_type, notes: 'یادداشت آزمایشی'};
+  await call('create', {...mine, status}, 422);
+  await call('update', {...mine, id: 1, status}, 422);
+  await call('update', {...update, status});
+  const {data: retained} = await call('get', {id});
+  check(retained.status === status && retained.notes === update.notes, 'editing other fields retains current legacy status');
+  await call('update', {...update, status: 'ابطال'});
+  await call('update', {...update, status}, 422);
+  check((await call('get', {id})).data.status === 'ابطال', 'stale legacy value cannot overwrite new status');
+ }
+}
 (async()=>{
  const admin=client('admin'),reader=client('reader'),creator=client('creator'),editor=client('editor'),deleter=client('deleter');
  const settings=await admin.call('lookups');check(settings.storage_ready,'private storage ready');check(settings.categories.length===3,'idempotent category seeds');
+ await checkMineStatuses(admin);
  for(const c of [reader,creator,editor,deleter])await c.call('lookups');
  for(const name of ['outsider','no_read'])await client(name).call('lookups',{},403);
  for(const name of ['inactive','anonymous'])await client(name).call('lookups',{},401);

@@ -2,6 +2,66 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{createRequire}=require('node:module');
 let playwright;try{playwright=require('playwright');}catch{playwright=createRequire(path.join(process.env.EMCORE_TEST_NODE_MODULES||path.join(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules'),'package.json'))('playwright');}
 let checks=0;function check(value,message){assert.ok(value,message);checks++;}
+async function checkMineFiltersAndForm(page) {
+ const table = page.locator('#tableContainer');
+ const search = page.getByPlaceholder('جستجو در نام معدن، کانی یا طرف مرتبط...');
+ const relationship = page.getByRole('combobox', {name: 'فیلتر نوع رابطه'});
+ const modal = page.locator('#modalOverlay');
+ const status = modal.getByLabel('وضعیت');
+ const save = modal.getByRole('button', {name: 'ذخیره', exact: true});
+ const cancel = modal.getByRole('button', {name: 'انصراف', exact: true});
+ const ownedMine = table.getByRole('row').filter({hasText: 'معدن با وضعیت قدیمی'});
+ const contractorMine = table.getByRole('row').filter({hasText: 'معدن منقضی'});
+
+ const oldSpelling = table.getByRole('row').filter({hasText: 'معدن با املای قدیمی'});
+ await oldSpelling.locator('.badge-green').getByText('دارای پروانه بهره‌برداری', {exact: true}).waitFor();
+ await oldSpelling.getByRole('button', {name: 'ویرایش', exact: true}).click();
+ await modal.waitFor({state: 'visible'});
+ check(await status.inputValue() === 'دارای پروانه بهره‌برداری', 'old spelling selects the canonical status');
+ await cancel.click();
+
+ await search.fill('شرکت آزمایشی معدن');
+ await relationship.selectOption('owned');
+ check(await ownedMine.isVisible() && await contractorMine.count() === 0, 'search combines with relationship filter');
+ await ownedMine.getByRole('button', {name: 'ویرایش', exact: true}).click();
+ await modal.waitFor({state: 'visible'});
+ check(await status.inputValue() === 'در حال تمدید', 'legacy status selected only in its own editor');
+ await cancel.click();
+ await page.getByRole('button', {name: /افزودن معدن/}).click();
+ const options = await status.locator('option').evaluateAll(items => items.slice(1).map(item => item.value));
+ assert.deepEqual(options, [
+  'دارای پروانه اکتشاف', 'دارای گواهی کشف', 'دارای پروانه بهره‌برداری',
+  'در حال دریافت پروانه اکتشاف', 'در حال دریافت گواهی کشف', 'در حال دریافت پروانه بهره‌برداری',
+  'ابطال', 'تعیین تکلیف', 'فاقد اطلاعات'
+ ], 'new records have exactly nine current statuses in order');
+ await modal.locator('#f_company_id').selectOption('1');
+ await modal.locator('#f_mine_name').fill('معدن آزمون بازخوانی فهرست');
+ await modal.locator('#f_mineral_type').fill('مس');
+ await status.selectOption('در حال دریافت پروانه بهره‌برداری');
+ const newMine = table.getByRole('row').filter({hasText: 'معدن آزمون بازخوانی فهرست'});
+ await save.click();
+ await newMine.locator('.badge-yellow').getByText('در حال دریافت پروانه بهره‌برداری', {exact: true}).waitFor();
+ check(await contractorMine.count() === 0 && await search.inputValue() === 'شرکت آزمایشی معدن'
+   && await relationship.inputValue() === 'owned', 'creation preserves search and filter');
+
+ await newMine.getByRole('button', {name: 'ویرایش', exact: true}).click();
+ await modal.waitFor({state: 'visible'});
+ await modal.locator('#f_relationship_type').selectOption('contractor');
+ await save.click();
+ await newMine.waitFor({state: 'detached'});
+ check(await ownedMine.isVisible() && await contractorMine.count() === 0, 'edited row leaves the current filter');
+ await relationship.selectOption('contractor');
+ await newMine.getByRole('button', {name: 'حذف', exact: true}).click();
+ await newMine.waitFor({state: 'detached'});
+ check(await contractorMine.isVisible() && await ownedMine.count() === 0
+   && await search.inputValue() === 'شرکت آزمایشی معدن'
+   && await relationship.inputValue() === 'contractor', 'deletion preserves search and filter');
+
+ await page.reload();
+ await ownedMine.waitFor();
+ check(await search.inputValue() === '' && await relationship.inputValue() === ''
+   && await contractorMine.isVisible(), 'full page reload resets filter controls and results');
+}
 (async()=>{
  const channel=process.env.EMCORE_TEST_BROWSER_CHANNEL||(process.platform==='win32'&&!fs.existsSync(playwright.chromium.executablePath())?'chrome':undefined);
  const browser=await playwright.chromium.launch({headless:true,channel});
@@ -9,6 +69,7 @@ let checks=0;function check(value,message){assert.ok(value,message);checks++;}
   const context=await browser.newContext({viewport:{width:1440,height:1000},extraHTTPHeaders:{'X-MH-Fixture-Actor':'admin'},acceptDownloads:true});
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.goto('http://127.0.0.1:33388/panel');await page.locator('.mh-history-trigger[data-mine-id="1"]').waitFor();
+  await checkMineFiltersAndForm(page);
   await page.evaluate(()=>{const host=document.createElement('form');host.id='pm-case-form';document.body.prepend(host);for(const node of [...document.body.children])if(node!==host)host.append(node);window.__submits=0;host.addEventListener('submit',e=>{e.preventDefault();window.__submits++;});});
   await page.locator('.mh-history-trigger[data-mine-id="1"]').click();await page.locator('.mh-entry').first().waitFor();
   check((await page.locator('#mh-view-title').textContent()).includes('تپه سیاه شمالی'),'viewer identifies mine');
@@ -56,7 +117,13 @@ let checks=0;function check(value,message){assert.ok(value,message);checks++;}
   await page.locator('#modalOverlay').waitFor({state:'visible'});check(await page.locator('#f_mine_name').inputValue()==='تپه سیاه شمالی','existing mine edit still loads');await page.getByRole('button',{name:'انصراف',exact:true}).click();
   check(await page.evaluate(()=>window.__submits===0),'all controls avoid submitting host ProcessMaker form');
   const readerContext=await browser.newContext({viewport:{width:390,height:844},extraHTTPHeaders:{'X-MH-Fixture-Actor':'reader'}}),mobile=await readerContext.newPage();mobile.on('pageerror',e=>errors.push(e.message));
-  await mobile.goto('http://127.0.0.1:33388/panel');await mobile.locator('.mh-history-trigger[data-mine-id="1"]').click();await mobile.locator('.mh-entry').first().waitFor();
+  await mobile.goto('http://127.0.0.1:33388/panel');await mobile.locator('.mh-history-trigger[data-mine-id="1"]').waitFor();
+  await mobile.getByPlaceholder('جستجو در نام معدن، کانی یا طرف مرتبط...').fill('تپه سیاه شمالی');
+  await mobile.getByRole('combobox', {name: 'فیلتر نوع رابطه'}).selectOption('owned');
+  const readerMine = mobile.locator('#tableContainer').getByRole('row').filter({hasText: 'تپه سیاه شمالی'});
+  check(await readerMine.isVisible() && await readerMine.getByRole('button', {name: /ویرایش|حذف/}).count() === 0,
+    'filtered redraw does not expose edit or delete to readers');
+  await readerMine.getByRole('button', {name: 'سوابق', exact: true}).click();await mobile.locator('.mh-entry').first().waitFor();
   check(await mobile.getByRole('button',{name:'ثبت سابقه جدید',exact:true}).isHidden(),'reader cannot create');
   check(await mobile.locator('#mh-view').getByRole('button',{name:'ویرایش',exact:true}).count()===0 && await mobile.locator('#mh-view').getByRole('button',{name:'حذف',exact:true}).count()===0,'reader sees no mutation actions');
   check(await mobile.locator('#mh-view .ec-dialog').evaluate(e=>e.getBoundingClientRect().right<=innerWidth && e.getBoundingClientRect().left>=0),'mobile modal fits viewport');

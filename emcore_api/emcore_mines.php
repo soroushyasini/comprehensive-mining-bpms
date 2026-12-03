@@ -147,8 +147,22 @@ $relatedPersonId = emcore_mine_optional_id('related_person_id');
 $mineName = emcore_string('mine_name', true, 255);
 $mineralType = emcore_string('mineral_type', true, 100);
 $status = emcore_string('status', true, 100);
-$allowedStatuses = ['دارای پروانه بهره برداری', 'در حال تمدید', 'تعیین تکلیف', 'در حال دریافت گواهی کشف', 'منقضی', 'فاقد اطلاعات'];
-if (!in_array($status, $allowedStatuses, true)) {
+if ($status === 'دارای پروانه بهره برداری') {
+    $status = 'دارای پروانه بهره‌برداری';
+}
+$allowedStatuses = [
+    'دارای پروانه اکتشاف',
+    'دارای گواهی کشف',
+    'دارای پروانه بهره‌برداری',
+    'در حال دریافت پروانه اکتشاف',
+    'در حال دریافت گواهی کشف',
+    'در حال دریافت پروانه بهره‌برداری',
+    'ابطال',
+    'تعیین تکلیف',
+    'فاقد اطلاعات',
+];
+$isLegacyStatus = in_array($status, ['در حال تمدید', 'منقضی'], true);
+if (!in_array($status, $allowedStatuses, true) && !($action === 'update' && $isLegacyStatus)) {
     throw new EmcoreHttpException(422, 'وضعیت معدن نامعتبر است');
 }
 $licenseDateFa = emcore_mine_jalali_date('license_date_fa');
@@ -247,6 +261,9 @@ try {
     $before = $select->fetch();
     if (!$before) {
         throw new EmcoreHttpException(404, 'معدن یافت نشد');
+    }
+    if ($isLegacyStatus && $before['status'] !== $status) {
+        throw new EmcoreHttpException(422, 'وضعیت قدیمی فقط برای معدنی مجاز است که همین وضعیت را دارد');
     }
     $stmt = $db->prepare(
         "UPDATE emcore_mines SET

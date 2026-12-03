@@ -223,14 +223,14 @@
   <div id="errorMessage"></div>
 
   <div id="toolbar">
-    <button type="button" class="btn btn-primary" onclick="openCreate()">+ افزودن معدن</button>
-    <select id="relationshipFilter" onchange="filterTable()" aria-label="فیلتر نوع رابطه">
+    <button type="button" id="addMineButton" class="btn btn-primary" onclick="openCreate()">+ افزودن معدن</button>
+    <select id="relationshipFilter" autocomplete="off" onchange="filterTable()" aria-label="فیلتر نوع رابطه">
       <option value="">همه روابط</option>
       <option value="owned">معادن مجموعه</option>
       <option value="contractor">پروژه پیمانکاری</option>
       <option value="personnel_related">مرتبط با پرسنل</option>
     </select>
-    <input type="text" id="searchInput" placeholder="جستجو در نام معدن، کانی یا طرف مرتبط..." oninput="filterTable()" />
+    <input type="text" id="searchInput" autocomplete="off" placeholder="جستجو در نام معدن، کانی یا طرف مرتبط..." oninput="filterTable()" />
   </div>
 
   <div id="tableContainer"><p>در حال بارگذاری...</p></div>
@@ -285,14 +285,17 @@
         </div>
 
         <div class="form-group">
-          <label>وضعیت *</label>
+          <label for="f_status">وضعیت *</label>
           <select id="f_status">
             <option value="">-- انتخاب --</option>
-            <option>دارای پروانه بهره برداری</option>
-            <option>در حال تمدید</option>
-            <option>تعیین تکلیف</option>
+            <option>دارای پروانه اکتشاف</option>
+            <option>دارای گواهی کشف</option>
+            <option>دارای پروانه بهره‌برداری</option>
+            <option>در حال دریافت پروانه اکتشاف</option>
             <option>در حال دریافت گواهی کشف</option>
-            <option>منقضی</option>
+            <option>در حال دریافت پروانه بهره‌برداری</option>
+            <option>ابطال</option>
+            <option>تعیین تکلیف</option>
             <option>فاقد اطلاعات</option>
           </select>
         </div>
@@ -374,7 +377,23 @@
 
   <script>
     var API_URL   = '/emcore_api/emcore_mines.php';
-var EMCORE_CSRF_TOKEN = ''; var EMCORE_PERMISSIONS = {can_create:0,can_read:0,can_update:0,can_delete:0}; jQuery(document).ajaxSend(function (event, xhr) { if (EMCORE_CSRF_TOKEN) xhr.setRequestHeader('X-CSRF-Token', EMCORE_CSRF_TOKEN); }); jQuery(document).ajaxSuccess(function (event, xhr, settings, response) { if (response && response.csrf_token) EMCORE_CSRF_TOKEN = response.csrf_token; if (response && response.permissions) { EMCORE_PERMISSIONS = response.permissions; setTimeout(applyEmcorePermissions, 0); } }); function applyEmcorePermissions() { jQuery('.btn-new, .btn-primary[onclick*="openCreate"]').toggle(Number(EMCORE_PERMISSIONS.can_create) === 1); jQuery('.btn-edit, .btn-warning').toggle(Number(EMCORE_PERMISSIONS.can_update) === 1); jQuery('.btn-delete, .btn-danger').toggle(Number(EMCORE_PERMISSIONS.can_delete) === 1); } jQuery(function () { applyEmcorePermissions(); });
+    var EMCORE_CSRF_TOKEN = '';
+    var EMCORE_PERMISSIONS = {can_create:0,can_read:0,can_update:0,can_delete:0};
+    $(document).ajaxSend(function (event, xhr) {
+      if (EMCORE_CSRF_TOKEN) xhr.setRequestHeader('X-CSRF-Token', EMCORE_CSRF_TOKEN);
+    });
+    $(document).ajaxSuccess(function (event, xhr, settings, response) {
+      if (response && response.csrf_token) EMCORE_CSRF_TOKEN = response.csrf_token;
+      if (response && response.permissions) {
+        EMCORE_PERMISSIONS = response.permissions;
+        applyEmcorePermissions();
+      }
+    });
+    function applyEmcorePermissions() {
+      $('#addMineButton').toggle(Number(EMCORE_PERMISSIONS.can_create) === 1);
+      $('#tableContainer .btn-warning').toggle(Number(EMCORE_PERMISSIONS.can_update) === 1);
+      $('#tableContainer .btn-danger').toggle(Number(EMCORE_PERMISSIONS.can_delete) === 1);
+    }
     var ALL_DATA  = [];
     var COMPANIES = [];
     var PERSONS   = [];
@@ -383,9 +402,25 @@ var EMCORE_CSRF_TOKEN = ''; var EMCORE_PERMISSIONS = {can_create:0,can_read:0,ca
       contractor: 'پروژه پیمانکاری',
       personnel_related: 'مرتبط با پرسنل'
     };
+    var LEGACY_STATUSES = ['در حال تمدید', 'منقضی'];
+    var STATUS_BADGE_COLORS = {
+      'دارای پروانه اکتشاف': 'green',
+      'دارای گواهی کشف': 'green',
+      'دارای پروانه بهره‌برداری': 'green',
+      'در حال دریافت پروانه اکتشاف': 'yellow',
+      'در حال دریافت گواهی کشف': 'yellow',
+      'در حال دریافت پروانه بهره‌برداری': 'yellow',
+      'ابطال': 'red',
+      'تعیین تکلیف': 'yellow',
+      'فاقد اطلاعات': 'gray',
+      'در حال تمدید': 'yellow',
+      'منقضی': 'red'
+    };
 
     // ── Init ────────────────────────────────────────────────────────────────
     $(document).ready(function () {
+      applyEmcorePermissions();
+      $('#searchInput, #relationshipFilter').val('');
       setTimeout(function () {
         loadCompanies(function () {
           loadPersons(function () {
@@ -435,7 +470,7 @@ var EMCORE_CSRF_TOKEN = ''; var EMCORE_PERMISSIONS = {can_create:0,can_read:0,ca
       $.post(API_URL, { action: 'list' }, function (res) {
         if (!res.success) { showError(res.error || 'خطا در بارگذاری'); return; }
         ALL_DATA = res.data;
-        drawTable(ALL_DATA);
+        filterTable();
         hideError();
       }, 'json').fail(function () {
         showError('ارتباط با سرور برقرار نشد');
@@ -486,6 +521,7 @@ var EMCORE_CSRF_TOKEN = ''; var EMCORE_PERMISSIONS = {can_create:0,can_read:0,ca
 
       html += '</tbody></table>';
       $('#tableContainer').html(html);
+      applyEmcorePermissions();
     }
 
     function badgeRelationship(type) {
@@ -495,18 +531,21 @@ var EMCORE_CSRF_TOKEN = ''; var EMCORE_PERMISSIONS = {can_create:0,can_read:0,ca
       return '<span class="badge ' + css + '">' + escapeHtml(label) + '</span>';
     }
 
-    function badgeStatus(s) {
-      if (!s) return '<span class="badge badge-gray">—</span>';
-      if (s.indexOf('بهره برداری') >= 0) return '<span class="badge badge-green">' + escapeHtml(s) + '</span>';
-      if (s.indexOf('تمدید') >= 0)       return '<span class="badge badge-yellow">' + escapeHtml(s) + '</span>';
-      if (s.indexOf('تعیین') >= 0)       return '<span class="badge badge-yellow">' + escapeHtml(s) + '</span>';
-      if (s.indexOf('کشف') >= 0)         return '<span class="badge badge-gray">' + escapeHtml(s) + '</span>';
-      return '<span class="badge badge-red">' + escapeHtml(s) + '</span>';
+    function displayMineStatus(status) {
+      return status === 'دارای پروانه بهره برداری' ? 'دارای پروانه بهره‌برداری' : status;
+    }
+
+    function badgeStatus(status) {
+      var label = displayMineStatus(status);
+      var color = Object.prototype.hasOwnProperty.call(STATUS_BADGE_COLORS, label)
+        ? STATUS_BADGE_COLORS[label] : 'gray';
+      return '<span class="badge badge-' + color + '">' + escapeHtml(label || '—') + '</span>';
     }
 
     // ── Search / filter ──────────────────────────────────────────────────────
     function filterTable() {
       var q = ($('#searchInput').val() || '').toLowerCase();
+      var statusQuery = q.replace('بهره برداری', 'بهره‌برداری');
       var relationship = $('#relationshipFilter').val();
       var filtered = ALL_DATA.filter(function (r) {
         if (relationship && r.relationship_type !== relationship) return false;
@@ -517,7 +556,7 @@ var EMCORE_CSRF_TOKEN = ''; var EMCORE_PERMISSIONS = {can_create:0,can_read:0,ca
             || (r.company_name       || '').toLowerCase().indexOf(q) >= 0
             || (r.related_person_name|| '').toLowerCase().indexOf(q) >= 0
             || (RELATIONSHIP_LABELS[r.relationship_type] || '').toLowerCase().indexOf(q) >= 0
-            || (r.status             || '').toLowerCase().indexOf(q) >= 0
+            || (displayMineStatus(r.status) || '').toLowerCase().indexOf(statusQuery) >= 0
             || (r.cadastre_code      || '').toLowerCase().indexOf(q) >= 0
             || (r.license_number     || '').toLowerCase().indexOf(q) >= 0;
       });
@@ -546,7 +585,7 @@ var EMCORE_CSRF_TOKEN = ''; var EMCORE_PERMISSIONS = {can_create:0,can_read:0,ca
         $('#f_alias_name').val(d.alias_name);
         $('#f_mineral_type').val(d.mineral_type);
         $('#f_ore_subtype').val(d.ore_subtype);
-        $('#f_status').val(d.status);
+        setFormStatus(d.status);
         $('#f_cadastre_code').val(d.cadastre_code);
         $('#f_license_number').val(d.license_number);
         $('#f_license_date_fa').val(d.license_date_fa);
@@ -569,13 +608,24 @@ var EMCORE_CSRF_TOKEN = ''; var EMCORE_PERMISSIONS = {can_create:0,can_read:0,ca
     }
 
     function clearForm() {
-      $('#f_company_id,#f_related_person_id,#f_status').val('');
+      $('#f_company_id,#f_related_person_id').val('');
+      setFormStatus('');
       $('#f_relationship_type').val('owned');
       $('#f_mine_name,#f_alias_name,#f_mineral_type,#f_ore_subtype,#f_cadastre_code,'
         + '#f_license_number,#f_license_date_fa,#f_license_validity_fa,#f_license_validity_en,'
         + '#f_guarantee_letter_date_fa,#f_proven_reserve_tons,#f_probable_reserve_tons,'
         + '#f_annual_extraction_tons,#f_cutoff_grade,#f_average_grade,#f_notes').val('');
       toggleRelationshipFields();
+    }
+
+    function setFormStatus(status) {
+      var select = $('#f_status');
+      select.find('option[data-legacy-status]').remove();
+      if (LEGACY_STATUSES.indexOf(status) >= 0) {
+        select.append($('<option>').attr('data-legacy-status', 'true').val(status).text(status + ' (وضعیت فعلی)'));
+      }
+      select.val(displayMineStatus(status) || '');
+      if (select.val() === null) select.val('');
     }
 
     function toggleRelationshipFields() {

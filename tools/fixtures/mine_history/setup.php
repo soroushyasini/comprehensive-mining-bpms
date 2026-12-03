@@ -20,6 +20,13 @@ foreach(['admin'=>[1,1,1,1],'reader'=>[0,1,0,0],'creator'=>[1,1,0,0],'editor'=>[
  $db->prepare("INSERT INTO emcore_user_permissions(usr_uid,module_key,can_create,can_read,can_update,can_delete) VALUES(?,'mines',?,?,?,?) ON DUPLICATE KEY UPDATE can_create=VALUES(can_create),can_read=VALUES(can_read),can_update=VALUES(can_update),can_delete=VALUES(can_delete)")->execute(array_merge([$uid],$caps));
 }
 $db->exec("INSERT INTO emcore_mines(id,mine_name,mineral_type,status) VALUES(1,'تپه سیاه شمالی','مس','فاقد اطلاعات'),(2,'معدن دوم','آهن','فاقد اطلاعات'),(3,'معدن قابل حذف','آهن','فاقد اطلاعات');
+INSERT INTO emcore_companies(id,name_fa) VALUES(1,'شرکت آزمایشی معدن');
+INSERT INTO emcore_mines(id,company_id,mine_name,mineral_type,relationship_type,status) VALUES
+ (4,1,'معدن در حال تمدید','مس','owned','در حال تمدید'),
+ (5,1,'معدن منقضی','آهن','contractor','منقضی'),
+ (6,1,'معدن با املای قدیمی','مس','owned','دارای پروانه بهره برداری'),
+ (7,1,'معدن با وضعیت قدیمی','مس','owned','در حال تمدید');
+CREATE FUNCTION shamsi_slash_to_gregorian_date(input_fa VARCHAR(10)) RETURNS DATE DETERMINISTIC RETURN NULL;
 CREATE TRIGGER fixture_mh_audit BEFORE INSERT ON emcore_audit_log FOR EACH ROW BEGIN
  IF NEW.module_key='mines' AND (SELECT fail_audit FROM fixture_flags WHERE id=1)=1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Fixture audit failure'; END IF; END");
 echo "Mine history fixture initialized; migration applied twice.\n";
