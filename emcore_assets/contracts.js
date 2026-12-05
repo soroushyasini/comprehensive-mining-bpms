@@ -19,6 +19,7 @@
     let widgets = [], formSaving = false, advancedFiltersOpen = false, candidatesOpen = false;
     let lastListFocus = null, storageReady=false, historyCategory=null, dialogEpoch=0, pendingUploads=null;
     let reminderMode='open',reminderFilters={state:'open'};
+    let importInProgress=false;
     let statementId=null;
     const status = {
         unknown:'نامشخص', draft:'پیش‌نویس', awaiting_signature:'در انتظار امضا', active:'فعال', suspended:'تعلیق‌شده',
@@ -298,6 +299,16 @@
         message('');
         return render(0,0,true);
     }
+    async function openCaseSection(section) {
+        const openingId=caseId;
+        tab=section;
+        statementId=null;
+        await render();
+        if(active!=='case'||caseId!==openingId||tab!==section)return;
+        const tabButton=body.find('#ct-tab-'+section);
+        if(tabButton.length)tabButton.trigger('focus');
+        else body.find('#ct-case-content h2').first().attr('tabindex','-1').trigger('focus');
+    }
     function caseLink(id,text) {
         return button(text || code(id),()=>navigate('case',id),'ct-text-link')
             .attr('dir',text ? 'auto' : 'ltr');
@@ -412,7 +423,7 @@
     }
     async function remindersView(target) {
         const result=await get('action_list',{...reminderFilters,offset:actionOffset});
-        target.append(sectionHead('یادآوری‌ها',button('موعدهای قراردادها و تضمین‌ها',()=>navigate('dashboard'),'ct-text-link')),
+        target.append(sectionHead('یادآوری‌ها',button('نمای کلی موعدها',()=>navigate('dashboard'),'ct-text-link')),
             paragraph('موضوع‌های نیازمند پیگیری و نتیجهٔ کارهای انجام‌شده.').addClass('ct-field-note'));
         const chips=$('<div class="ct-category-bar">');
         [['open','باز'],['mine','مربوط به من'],['done','انجام‌شده'],['without_due','بدون موعد'],['cancelled','لغوشده']].forEach(([key,text])=>{
@@ -438,9 +449,8 @@
     }
     function navDraw() {
         nav.empty().append(iconButton('قراردادها',()=>navigate('list'),'archive').attr('aria-current',['list','case'].includes(active)?'page':null),
-            iconButton('یادآوری‌ها',()=>navigate('actions'),'clock').attr('aria-current',active==='actions'?'page':null),
+            iconButton('یادآوری‌ها',()=>navigate('actions'),'clock').attr('aria-current',['actions','dashboard','mine','without_due','mine_without_due'].includes(active)?'page':null),
             menu('مدیریت آرشیو',[
-                ['نمای کلی و موعدها',()=>navigate('dashboard')],
                 ['ورود و بازبینی آرشیو',()=>navigate('import')],
                 ['دسته‌های مشترک',()=>navigate('categories')]
             ]));
@@ -541,6 +551,7 @@
         form.find('select,input[type=checkbox]').on('change',searchNow);
         form.find('input:not([type=checkbox])').on('input',()=>{clearTimeout(timer);timer=setTimeout(searchNow,350);});
         target.append(sectionHead('قراردادها',toolbar(caps.can_create&&iconButton('ثبت قرارداد',t=>contractEditor(null,t),'plus','ec-primary'),
+            importInProgress&&caps.can_create&&caps.can_update&&button('ادامهٔ بازبینی آرشیو',()=>navigate('import'),'ct-text-link'),
             button('خروجی اکسل',()=>transfer('export_list',{...listDefaults,...filters}),'ct-text-link'))),
             paragraph('پرونده را پیدا کنید؛ مدارک و سوابقش همین‌جاست.').addClass('ct-list-lead'),form,results);
         paint(result);
@@ -606,7 +617,8 @@
         const provisionalNote=Number(counts.provisional)>0
             ? paragraph('برای بررسی مدارک و تأیید پرونده‌های موقت، از فهرست آن‌ها شروع کنید.').addClass('ct-field-note')
             : null;
-        target.append(heading('نمای کلی'),first,provisionalNote,dashboardPanel('موعدها و پیگیری',[followup,deadlines]),
+        target.append(sectionHead('نمای کلی موعدها',iconButton('بازگشت به یادآوری‌ها',()=>navigate('actions'),'back','ct-text-link')),
+            first,provisionalNote,dashboardPanel('موعدها و پیگیری',[followup,deadlines]),
             disclosure('کیفیت اطلاعات پرونده‌ها',quality),extracted,
             data.sources.length ? disclosure('وضعیت اسناد مبدأ',table(['وضعیت','تعداد'],data.sources.map(r=>[
                 badge(r.status),UI.persianDigits(r.total)
@@ -616,8 +628,9 @@
     async function categoriesView(target,contract) {
         const rows = await get('category_list',contract ? {contract_id:contract} : {});
         const specs = [['title','text',[],true],['sort_order','number'],['is_active','checkbox']];
-        target.append(heading(contract?'دسته‌های اقدامات':'دسته‌های مشترک'),
-            caps.can_update && button('افزودن دسته',t=>editor('افزودن دسته',specs,{sort_order:0,is_active:true},'category_create',{contract_id:contract},t)),
+        target.append(sectionHead(contract?'دسته‌های پرونده':'دسته‌های مشترک',
+            caps.can_update && button('افزودن دسته',t=>editor('افزودن دسته',specs,{sort_order:0,is_active:true},'category_create',{contract_id:contract},t),'ec-primary')),
+            contract&&iconButton('بازگشت به سوابق',()=>openCaseSection('history'),'back','ct-text-link'),
             table(['عنوان','دامنه','ترتیب','وضعیت','عملیات'],rows.map(r=>[
                 r.title,r.contract_id?'این پرونده':'مشترک',r.sort_order,Number(r.is_active)?'فعال':'غیرفعال',
                 caps.can_update && (contract ? !!r.contract_id : !r.contract_id) ? button('ویرایش',t=>editor('ویرایش دسته',specs,r,'category_update',
@@ -757,9 +770,9 @@
         const result=await get('document_list',{contract_id:caseId,offset});
         const specs=[['title','text',[],true],['role_code','select',opts('main draft amendment attachment payment guarantee correspondence identity minutes report reference other'),true],['signature_status','select',opts('unknown unsigned partial signed'),true]];
         target.append(sectionHead('مدارک پرونده',toolbar(caps.can_update&&iconButton('افزودن مدارک',addDocuments,'plus','ec-primary').prop('disabled',!storageReady),
-            caps.can_update&&menu('بیشتر',[
-                ['ثبت مشخصات مدرک بدون فایل',t=>editor('ثبت مدرک بدون فایل',specs,{role_code:'main',signature_status:'unknown'},'document_create',{contract_id:caseId},t)],
-                ['الحاقیه و تغییر مبلغ یا مدت',()=>{tab='amendments';return render();}]
+            iconButton('الحاقیه‌ها',()=>openCaseSection('amendments'),'file','ct-soft'),
+            caps.can_update&&menu('گزینه‌های مدارک',[
+                ['ثبت مشخصات مدرک بدون فایل',t=>editor('ثبت مدرک بدون فایل',specs,{role_code:'main',signature_status:'unknown'},'document_create',{contract_id:caseId},t)]
             ]))));
         if(!storageReady)target.append(paragraph('مخزن فایل در دسترس نیست؛ مشاهدهٔ مشخصات و ثبت بدون فایل همچنان ممکن است.').addClass('ct-note'));
         const grid=$('<div class="ct-document-grid">');
@@ -782,11 +795,24 @@
         pager(target,offset,result.more,position=>render(position));
         target.append(paragraph('هر فایل در «افزودن مدارک» یک مدرک مستقل است؛ «نسخهٔ جدید» برای اسکن تازهٔ همان مدرک است.').addClass('ct-library-note'));
     }
-    async function actionEditor(row,trigger,preset={}) {
+    async function actionEditor(row,trigger) {
         const documents=await getChoices('document_list',{contract_id:caseId});
         openDialog(row?'ویرایش یادآوری':'افزودن یادآوری',trigger);
         const form=fieldsForm([['title','text',[],true,'عنوان یادآوری'],['category_id','select',categoryOptions(row),true],
-            ['due_fa','date'],['owner_uid','participant',[],true]],row||{owner_uid:caseData.contract.owner_uid,...preset});
+            ['due_fa','date'],['owner_uid','participant',[],true]],row||{owner_uid:caseData.contract.owner_uid});
+        if(!row&&!caseData.relationships.parent) {
+            const sajatTitle='بارگذاری قرارداد در سامانهٔ ساجات';
+            const template=field(['reminder_template','select',[['sajat','بارگذاری در ساجات']],false,'موضوع آماده']);
+            const title=form.find('[name=title]');
+            const select=template.find('select').removeAttr('name');
+            select.find('option').first().text('یادآوری آزاد');
+            let freeTitle='';
+            select.on('change',()=>{
+                if(select.val()==='sajat'){freeTitle=title.val();title.val(sajatTitle);}
+                else if(title.val()===sajatTitle)title.val(freeTitle);
+            });
+            form.prepend(template);
+        }
         form.append(disclosure('جزئیات بیشتر',fieldGrid([['description','area'],['priority','select',opts('low normal high'),true],
             ['status','select',opts('open in_progress cancelled'),true],['document_id','select',names(documents)],
             ['amendment_id','select',linkedOptions('amendments')],['obligation_id','select',linkedOptions('obligations')]],row||{priority:'normal',status:'open'})));
@@ -830,8 +856,9 @@
     async function actionsView(target, options, offset) {
         const result=await get('action_list',{...options,offset});
         const inCase=!!options.contract_id;
-        target.append(heading(inCase?'یادآوری‌های پرونده':options.mine?'یادآوری‌های من':'همهٔ یادآوری‌ها'),
-            inCase && caps.can_create && button('افزودن یادآوری',t=>actionEditor(null,t)),
+        target.append(sectionHead(inCase?'یادآوری‌های پرونده':options.mine?'یادآوری‌های من':'همهٔ یادآوری‌ها',
+            inCase && caps.can_create && button('افزودن یادآوری',t=>actionEditor(null,t),'ec-primary')),
+            inCase&&iconButton('بازگشت به سوابق',()=>openCaseSection('history'),'back','ct-text-link'),
             table(['عنوان','دسته','مسئول','موعد','وضعیت','عملیات'],result.items.map(r=>[
                 inCase?r.title:caseLink(r.contract_id,r.title),r.category_title,owner(r.owner_uid),r.due_fa,value(r.status,true),
                 inCase && caps.can_update ? toolbar(
@@ -846,10 +873,12 @@
     async function historyView(target,offset=0) {
         const result=await get('history_list',{contract_id:caseId,offset,category_id:historyCategory});
         target.append(sectionHead('سوابق پرونده',toolbar(caps.can_create&&iconButton('ثبت سابقه',t=>editHistory(null,t),'plus','ec-primary'),
-            caps.can_create&&button('افزودن یادآوری',t=>actionEditor(null,t),'ct-text-link'))));
+            caps.can_create&&button('افزودن یادآوری',t=>actionEditor(null,t)),
+            button('یادآوری‌های پرونده',()=>openCaseSection('followup'),'ct-text-link'))));
         const chips=$('<div class="ct-category-bar">').append(button('همه',()=>{historyCategory=null;return render();},'ct-chip').attr('aria-pressed',String(!historyCategory)));
         caseData.categories.filter(c=>Number(c.record_count)>0).forEach(c=>chips.append(button(c.title+' · '+UI.persianDigits(c.record_count),()=>{historyCategory=c.id;return render();},'ct-chip')
             .attr('aria-pressed',String(String(historyCategory)===String(c.id)))));
+        if(caps.can_update)chips.append(button('مدیریت دسته‌ها',()=>openCaseSection('categories'),'ct-text-link'));
         target.append(chips);
         if(!result.items.length)target.append(emptyState('هنوز سابقه‌ای در این دسته ثبت نشده است.','شرح مکاتبه، تمدید یا تحویل را همراه مدارکش ثبت کنید.'));
         for(const row of result.items){
@@ -882,7 +911,7 @@
             row?entityParams(row):{contract_id:caseId},trigger);
     }
     function obligationsView(target) {
-        target.append(heading('تعهدات، بیمه و تضمین‌ها'),caps.can_update && button('افزودن قلم',t=>obligationEditor(null,t)),
+        target.append(caps.can_update && button('افزودن قلم',t=>obligationEditor(null,t)),
             table(['عنوان','نوع','موعد','مبلغ','وضعیت','عملیات'],caseData.obligations.map(r=>[
                 r.title,value(r.kind,true),r.due_fa,r.amount===null?'—':r.amount+' '+value(r.currency,true),value(r.status,true),
                 toolbar(caps.can_update && button('ویرایش',t=>obligationEditor(r,t)),
@@ -921,7 +950,8 @@
             contract_version:caseData.contract.lock_version}),'اعمال الحاقیه'));
     }
     function amendmentsView(target) {
-        target.append(heading('الحاقیه‌ها'),caps.can_update && button('ثبت الحاقیه',t=>amendmentEditor(null,t)),
+        target.append(sectionHead('الحاقیه‌ها',caps.can_update && button('ثبت الحاقیه',t=>amendmentEditor(null,t),'ec-primary')),
+            iconButton('بازگشت به مدارک',()=>openCaseSection('documents'),'back','ct-text-link'),
             table(['شماره','شرح','تاریخ اثر','وضعیت','عملیات'],caseData.amendments.map(r=>[
                 r.number,r.description,r.effective_fa,r.applied_at?'اعمال‌شده':'در انتظار',
                 toolbar(caps.can_update && !r.applied_at && button('ویرایش',t=>amendmentEditor(r,t)),
@@ -1000,7 +1030,8 @@
                 heading('قبل'),$('<pre dir="auto">').text(pretty(r.before_data)),heading('بعد'),$('<pre dir="auto">').text(pretty(r.after_data))))
         ])));
         pager(target,offset,rows.more,position=>render(position,0));
-        target.append(heading('شواهد بازبینی'),table(['فیلد','نسخهٔ شاهد','صفحه یا بند','نتیجه','مقدار خام','مقدار تأییدشده','کاربر و زمان'],evidence.items.map(r=>[
+        target.append(sectionHead('شواهد بازبینی',caps.can_update&&!caseData.contract.merged_into&&caseData.contract.review_status==='verified'&&
+            button('بازبینی دوباره',verifyDialog,'ct-text-link')),table(['فیلد','نسخهٔ شاهد','صفحه یا بند','نتیجه','مقدار خام','مقدار تأییدشده','کاربر و زمان'],evidence.items.map(r=>[
             label[r.field_name] || r.field_name,r.version_id,r.locator,value(r.outcome,true),r.raw_value,r.verified_value,
             owner(r.created_by)+' | '+displayStamp(r.created_at)
         ])));
@@ -1105,7 +1136,7 @@
             preview.empty().prop('hidden',true);
             active=-1;
         }
-        function showPreview(text) { preview.text(text||'').prop('hidden',!text); }
+        function showPreview(text) { preview.text(text||''); }
         function choose(row) {
             input.val(caption(row));
             close();
@@ -1130,6 +1161,7 @@
                             .on('mouseenter',()=>showPreview(detail)));
                     });
                     list.prop('hidden',!rows.length);
+                    preview.prop('hidden',!previewText||!rows.length);
                     input.attr('aria-expanded',String(!!rows.length));
                     if(!rows.length)hint.text('موردی پیدا نشد.');
                 } catch(err) {
@@ -1195,7 +1227,7 @@
     }
     async function lettersView(target,id,offset) {
         target.append(sectionHead('نامه‌های مرتبط',caps.can_update&&lookups.automation_enabled&&
-            button('انتخاب از مکاتبات',t=>letterEditor(id,t),'ec-primary')));
+            iconButton('پیوند نامه',t=>letterEditor(id,t),'plus','ec-primary')));
         if (!lookups.automation_enabled) {
             target.append(emptyState('اتصال به سامانهٔ مکاتبات در این نصب فعال نیست.','نسخهٔ بایگانی نامه را می‌توانید در تب مدارک با نوع «مکاتبه» ثبت یا پیدا کنید.'));
             return;
@@ -1296,60 +1328,62 @@
     async function caseView(target,offset,secondary) {
         const openingId=caseId,detail=await get('get',{contract_id:openingId});
         if(String(caseId)!==String(openingId))return;
+        const obligationsOpen=String(caseData?.contract.id)===String(openingId)&&body.find('.ct-case-obligations').prop('open');
         caseData=detail;const row=detail.contract;
-        const goTab=key=>{tab=key;statementId=null;return render();};
         const extras=menu('بیشتر',[
-            ['دریافت بستهٔ پرونده',()=>transfer('export_case',{contract_id:openingId})],
-            caps.can_create&&['افزودن یادآوری',t=>actionEditor(null,t)],
-            ['یادآوری‌های این پرونده',()=>goTab('followup')],['الحاقیه و تغییر مبلغ یا مدت',()=>goTab('amendments')],
-            ['نامه‌های مرتبط',()=>goTab('letters')],
-            caps.can_create&&!detail.relationships.parent&&['یادآوری بارگذاری در ساجات',t=>actionEditor(null,t,{title:'بارگذاری قرارداد در سامانهٔ ساجات'})],
-            ['تعهدات، بیمه و تضمین‌ها',()=>goTab('obligations')],['بایگانی و اصلاح ساختار',()=>goTab('archive')],
-            ['تاریخچهٔ تغییرات و شواهد',()=>goTab('audit')],['دسته‌های پرونده',()=>goTab('categories')],
-            caps.can_update&&['بازبینی و تأیید اطلاعات',verifyDialog]
+            ['بایگانی و اصلاح ساختار',()=>openCaseSection('archive')],
+            ['تاریخچهٔ تغییرات و شواهد',()=>openCaseSection('audit')]
         ]);
+        const review=$('<div class="ct-case-review">').append(
+            badge(row.review_status,row.review_status==='provisional'?'اطلاعات بررسی‌نشده':null),
+            caps.can_update&&!row.merged_into&&row.review_status!=='verified'&&iconButton('بازبینی پرونده',verifyDialog,'check','ct-soft'));
         const meta=$('<div class="ct-case-meta">').append($('<span>').text(detail.parties.filter(p=>p.side==='other').map(p=>p.name).join('، ')||'طرف قرارداد ثبت نشده'),
-            bidi(row.official_number||row.code,'auto'),row.review_status!=='verified'?badge(row.review_status,row.review_status==='provisional'?'اطلاعات بررسی‌نشده':null):null,
-            row.archived_at?badge('archived'):null);
+            bidi(row.official_number||row.code,'auto'),review,row.archived_at?badge('archived'):null);
         if(detail.relationships.parent)meta.append(caseLink(detail.relationships.parent.id,'قرارداد مادر · '+detail.relationships.parent.title));
         if(row.ends_fa)meta.append(badge(row.time_status,'پایان: '+UI.persianDigits(row.ends_fa)));
         target.append(iconButton('بازگشت به قراردادها',()=>navigate('list'),'back','ct-text-link ct-back'),
-            $('<div class="ct-case-header">').append($('<div class="ct-case-identity">').append(heading(row.title).attr('dir','auto'),meta),extras));
+            $('<div class="ct-case-header">').append($('<div class="ct-case-identity">').append(heading(row.title).attr('dir','auto'),meta),
+                toolbar(iconButton('دریافت کل پرونده',()=>transfer('export_case',{contract_id:openingId}),'download','ct-text-link'),!row.merged_into&&extras)));
         if(row.merged_into){target.append(paragraph('این پرونده ادغام شده است.'),caseLink(row.merged_into,'رفتن به پروندهٔ مقصد'));await auditView(target,offset,secondary);return;}
         if(detail.next_action)target.append($('<div class="ct-case-notice">').append(icon('clock'),
             paragraph('یادآوری: '+detail.next_action.title+' · '+(detail.next_action.due_fa?UI.persianDigits(detail.next_action.due_fa):'بدون موعد')),
-            button('مشاهده',()=>goTab('followup'))));
+            button('مشاهدهٔ یادآوری‌ها',()=>openCaseSection('followup'))));
         if(row.notice_fa)target.append(paragraph('مهلت اخطار: '+UI.persianDigits(row.notice_fa)).addClass('ct-deadline-note'));
         const tabs=$('<nav class="ct-case-tabs" role="tablist" aria-label="بخش‌های پرونده">');
-        const caseTabs=[['documents','مدارک',detail.summary.documents],['history','سوابق',detail.summary.history],
+        const caseTabs=[['documents','مدارک',detail.summary.documents],['letters','مکاتبات',null],['history','سوابق',detail.summary.history],
             ['statements','صورت‌وضعیت‌ها',null],['spec','مشخصات',null]];
-        caseTabs.forEach(([key,title,count])=>{
-            const item=button(title+(count===null?'':' '+UI.persianDigits(count)),()=>goTab(key)).attr({role:'tab','aria-selected':String(tab===key),'aria-controls':'ct-case-content',tabindex:tab===key?0:-1,id:'ct-tab-'+key});
+        const selectedTab=({amendments:'documents',followup:'history',categories:'history'})[tab]||tab;
+        const hasSelectedTab=caseTabs.some(([key])=>key===selectedTab);
+        caseTabs.forEach(([key,title,count],index)=>{
+            const item=button(title+(count===null?'':' '+UI.persianDigits(count)),()=>openCaseSection(key)).attr({
+                role:'tab','aria-selected':String(selectedTab===key),'aria-controls':'ct-case-content',
+                tabindex:selectedTab===key||(!hasSelectedTab&&index===0)?0:-1,id:'ct-tab-'+key});
             item.on('keydown',event=>{
                 if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
                 event.preventDefault();
-                const index=caseTabs.findIndex(entry=>entry[0]===key),size=caseTabs.length;
+                const size=caseTabs.length;
                 const next=event.key==='Home'?0:event.key==='End'?size-1:(index+(event.key==='ArrowLeft'?1:-1)+size)%size;
-                goTab(caseTabs[next][0]).then(()=>root.find('#ct-tab-'+caseTabs[next][0]).trigger('focus'));
+                openCaseSection(caseTabs[next][0]);
             });tabs.append(item);
         });
-        const contents=$('<section id="ct-case-content">').attr(caseTabs.some(([key])=>key===tab)?{role:'tabpanel','aria-labelledby':'ct-tab-'+tab}:{});
+        const contents=$('<section id="ct-case-content">').attr(hasSelectedTab?{role:'tabpanel','aria-labelledby':'ct-tab-'+selectedTab}:{});
         target.append(tabs,contents);
         if(tab==='documents')await documentsView(contents,offset);
         if(tab==='history')await historyView(contents,offset);
         if(tab==='statements')await statementsView(contents,openingId,detail,offset,secondary);
         if(tab==='letters')await lettersView(contents,openingId,offset);
-        if(tab==='spec'||tab==='parties'){
+        if(tab==='spec'){
             contents.append(sectionHead('مشخصات قرارداد',caps.can_update&&iconButton('ویرایش مشخصات',t=>contractEditor(row,t),'edit')));
             details(contents,row,['title','official_number','contract_type','signed_fa','ends_fa','original_location']);
             await relationshipsView(contents,detail,offset);
             const parties=$('<div>');partiesView(parties);contents.append(disclosure('طرفین و ارتباط با معادن',parties.children(),true));
             const extra=$('<div>');details(extra,row,mainSpecs.map(s=>s[0]).filter(k=>!['title','official_number','contract_type','signed_fa','ends_fa'].includes(k)));
             contents.append(disclosure('اطلاعات تکمیلی',extra.children()));
+            const obligations=$('<div>');obligationsView(obligations);
+            contents.append(disclosure('تعهدات، بیمه و تضمین‌ها',obligations.children(),!!obligationsOpen).addClass('ct-case-obligations'));
             if(detail.duplicate_numbers.length)contents.append(paragraph('شمارهٔ رسمی در پروندهٔ دیگری با طرف خودی مشترک ثبت شده است.').addClass('ct-note'),toolbar(...detail.duplicate_numbers.map(r=>caseLink(r.id,r.title))));
         }
         if(tab==='followup')await actionsView(contents,{contract_id:openingId},offset);
-        if(tab==='obligations')obligationsView(contents);
         if(tab==='amendments')amendmentsView(contents);
         if(tab==='archive')await archiveView(contents,offset);
         if(tab==='audit')await auditView(contents,offset,secondary);
@@ -1363,6 +1397,7 @@
             e.preventDefault();
             e.stopPropagation();
             manifestHash=readForm(form).manifest_hash.trim();
+            importInProgress=false;
             importOffset=0;
             render();
         });
@@ -1383,6 +1418,7 @@
         }
         const cursor=progress.batch ? Number(progress.batch.cursor) : 0;
         const complete=cursor>=Number(preview.total);
+        if(hash===manifestHash)importInProgress=cursor>0&&!complete;
         const progressPanel=dashboardPanel('پیشرفت ورود',[
             $('<progress class="ct-import-progress" aria-label="پیشرفت ورود آرشیو">').attr({max:preview.total,value:cursor}),
             paragraph(UI.persianDigits(cursor)+' از '+UI.persianDigits(preview.total)+' قلم تعیین تکلیف شد. '+
@@ -1399,6 +1435,7 @@
                 $(trigger).prop('disabled',true).text('در حال ورود…');
                 try {
                     const r=await write('import_apply_batch',{manifest_hash:hash,cursor});
+                    if(hash===manifestHash)importInProgress=!r.data.done;
                     message(UI.persianDigits(r.data.cursor)+' قلم از فهرست پردازش شد.');
                     await render();
                 } finally {$(trigger).prop('disabled',false).text(caption);}

@@ -28,9 +28,11 @@
 .emcore-contracts .ct-letter-picker { display: grid; gap: .75rem; }
 .emcore-contracts .ct-letter-field .ec-suggestions { position: static; max-height: 11rem; border-radius: 0 0 6px 6px; }
 .emcore-contracts .ct-letter-field .ct-letter-hint:empty { display: none; }
-.emcore-contracts .ct-letter-field .ct-letter-preview { margin-block: .4rem 0; padding: .4rem .65rem; border-inline-start: 3px solid var(--ct-interactive); background: var(--ct-positive-bg); overflow-wrap: anywhere; }
+.emcore-contracts .ct-letter-field .ct-letter-preview { margin-block: .4rem 0; padding: .4rem .65rem; border-inline-start: 3px solid var(--ct-interactive); background: var(--ct-positive-bg); overflow-wrap: anywhere; height: 4.5rem; overflow: auto; }
+.emcore-contracts .ct-letter-field .ct-letter-preview:empty { visibility: hidden; }
 .emcore-contracts .ct-letter-field .ct-letter-touch-preview { display: none; }
 @media (hover: none) {
+    .emcore-contracts .ct-letter-field .ct-letter-preview { display: none; }
     .emcore-contracts .ct-letter-field .ct-letter-touch-preview { display: block; color: var(--ct-muted); overflow-wrap: anywhere; }
 }
 .emcore-contracts .ct-masthead {
@@ -382,6 +384,10 @@
 .emcore-contracts .ct-case-header{gap:15px;margin:0 0 20px;align-items:flex-start}
 .emcore-contracts .ct-case-header .ct-heading{font-size:27px}
 .emcore-contracts .ct-case-meta{gap:8px 16px;color:var(--ct-muted);font-size:15px;margin-top:9px}
+.emcore-contracts .ct-case-identity{min-width:0;overflow-wrap:anywhere}
+.emcore-contracts .ct-case-review{display:inline-flex;align-items:center;flex-wrap:wrap;gap:8px}
+.emcore-contracts .ct-case-review .ec-btn{font-size:14px}
+.emcore-contracts .ct-case-obligations .ct-scroll{margin-block:12px 0}
 .emcore-contracts .ct-case-notice{display:flex;align-items:center;gap:12px;background:#fff6e3;border:1px solid #e6d4aa;color:#67470f;border-radius:9px;padding:12px 16px;margin-block:17px;font-size:15px}
 .emcore-contracts .ct-case-notice p{margin:0;flex:1}
 .emcore-contracts .ct-case-notice .ec-btn{background:transparent;border-color:#c9b381;color:#67470f}
