@@ -60,7 +60,7 @@ const server=http.createServer((req,res)=>{
    cssUnavailable=false;await page.locator('.mh-history-trigger').click();
   }
   await page.locator('.mh-entry').first().waitFor();
-  check(await page.locator('#mh-root').evaluate(e=>getComputedStyle(e).getPropertyValue('--mh-asset-version').trim()==='20261105-2'),'viewer verifies stylesheet revision');
+  check(await page.locator('#mh-root').evaluate(e=>getComputedStyle(e).getPropertyValue('--mh-asset-version').trim()==='20261206-1'),'viewer verifies stylesheet revision');
   check(await page.locator('#mh-view svg').evaluateAll(es=>es.every(e=>e.getAttribute('viewBox')==='0 0 24 24'&&e.getAttribute('width')==='18'&&e.getAttribute('height')==='18')),'SVG attributes keep case and explicit dimensions with legacy jQuery');
   const entry=page.locator('.mh-entry').first();
   check((await entry.locator('.mh-meta').innerText()).includes('۱۴۰۵/۰۸/۱۴، ساعت ۱۱:۱۸:۴۴'),'registration date converted without timezone shift in '+mode);

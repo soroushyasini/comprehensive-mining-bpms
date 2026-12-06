@@ -4,7 +4,7 @@
   var api = '/emcore_api/emcore_mine_history.php', token = '', settings, permissions = {}, mine, trigger;
   var generation = 0, activeCategory = null, editing, createRequest, baseline = '', busy = false, switching = false, saved = false, queue;
   var root = $('<div>').addClass('emcore-ui mh-root').attr({id:'mh-root',dir:'rtl'}).appendTo(document.body);
-  var assetVersion='20261105-2',styleReady;
+  var assetVersion='20261206-1',styleReady;
   function viewerStyles() {
     if(global.getComputedStyle(root[0]).getPropertyValue('--mh-asset-version').trim()===assetVersion)return $.Deferred().resolve().promise();
     if(styleReady && styleReady.state()==='pending')return styleReady.promise();
@@ -78,7 +78,7 @@
   var editor=dialog('mh-editor','ثبت سابقه جدید',function(){
     if(busy || (queue && queue.isRunning())) return false;
     if(!switching && (snapshot()!==baseline || (queue && queue.remaining()>0)) && !global.confirm(saved?'برخی پیوست‌ها بارگذاری نشده‌اند. سابقه ذخیره شده؛ از فرم خارج می‌شوید؟':'تغییرات ذخیره نشده‌اند. از فرم خارج می‌شوید؟')) return false;
-    calendar.close(); if(!switching) setTimeout(function(){showViewer(activeCategory);},0);return true;
+    calendar.close(); if(letterPicker)letterPicker.close(); if(!switching) setTimeout(function(){showViewer(activeCategory);},0);return true;
   });
   editor.box.addClass('mh-editor');
   var editorMessage=$('<div>').appendTo(editor.box), mineLabel=$('<p>').appendTo(editor.box);
@@ -92,6 +92,14 @@
   var date=field('تاریخ اجرا *',$('<input>').attr({id:'mh-date',type:'text',inputmode:'numeric',maxlength:10,placeholder:'۱۴۰۵/۰۱/۰۱','aria-required':'true'}));
   var calendar=new UI.DatePicker(date[0],{today:function(){return UI.todayFromGregorian(settings.today);}});
   var description=field('شرح *',$('<textarea>').attr({id:'mh-description',maxlength:5000,'aria-required':'true'}),true);
+  var letterSection=$('<section class="ec-wide mh-editor-letters" aria-labelledby="mh-editor-letters-title" hidden>')
+    .append($('<h3 id="mh-editor-letters-title">').text('مکاتبات مرتبط')).appendTo(grid);
+  var letterMessage=$('<div>').appendTo(letterSection), letterRows=$('<ul class="mh-letter-list">').appendTo(letterSection);
+  var linkedLetters=[], selectedLetters=[], removedLetters=Object.create(null);
+  var letterPicker=global.EmcoreCorrespondencePicker && global.EmcoreCorrespondencePicker.create(function(action,input){
+    return request(action,$.extend({mine_id:mine.id},input)).then(function(result){return result.items;});
+  },chooseLetter,error);
+  if(letterPicker)letterSection.append(letterPicker.host);
   var files=field('پیوست‌ها',$('<input>').attr({id:'mh-files',type:'file',multiple:true,accept:'.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png'}),true);
   var fileHelp=$('<small>').addClass('ec-wide').appendTo(grid);
   var existingFiles=$('<div>').addClass('mh-file-list').appendTo(editor.box);
@@ -99,13 +107,74 @@
   var foot=$('<div>').addClass('ec-dialog-foot').appendTo(editor.box);
   var save=button('ذخیره',saveEditor,true).appendTo(foot);
   button('بازگشت به سوابق',function(){editor.modal.close();}).appendTo(foot);
-  function snapshot() { return JSON.stringify([category.val(),UI.latinDigits(date.val()),description.val()]); }
+  function letterChanges() {
+    return {add:selectedLetters.map(function(letter){return letter.letter_id;}),
+      remove:Object.keys(removedLetters).map(function(id){return {id:id,reason:$.trim(removedLetters[id])};})};
+  }
+  function snapshot() { return JSON.stringify([category.val(),UI.latinDigits(date.val()),description.val(),letterChanges()]); }
+
+  function letterDescription(letter) {
+    var title=$('<div class="mh-letter-title">').append($('<span>').text(letter.registry_name),
+      $('<bdi dir="auto">').text(letter.registry_number));
+    var content=$('<div class="mh-letter-text">').append(title);
+    if(letter.subject)content.append($('<div dir="auto">').text(letter.subject));
+    return content;
+  }
+  function chooseLetter(row) {
+    if(!row || busy || saved)return;
+    var externalId=String(row.id);
+    if(linkedLetters.concat(selectedLetters).some(function(letter){return String(letter.letter_id)===externalId;})){
+      message(letterMessage,'این نامه در فهرست مکاتبات سابقه است.');
+    }else{
+      selectedLetters.push($.extend({},row,{letter_id:externalId}));
+      message(letterMessage,'نامه به فهرست انتخاب‌ها اضافه شد.');
+      renderEditorLetters();
+    }
+    letterPicker.resetNumber();
+  }
+  function renderEditorLetters() {
+    letterRows.empty().prop('hidden',!linkedLetters.length&&!selectedLetters.length);
+    linkedLetters.concat(selectedLetters).forEach(function(letter){
+      var item=$('<li class="mh-letter-row">').append(letterDescription(letter)).appendTo(letterRows);
+      var pendingRemove=letter.id in removedLetters && linkedLetters.indexOf(letter)>=0;
+      var alreadyLinked=linkedLetters.indexOf(letter)>=0;
+      if(alreadyLinked && pendingRemove){
+        var reasonId='mh-letter-reason-'+letter.id;
+        var reason=$('<input>').attr({id:reasonId,maxlength:500,'aria-required':'true'}).val(removedLetters[letter.id])
+          .on('input',function(){removedLetters[letter.id]=this.value;});
+        item.append($('<div class="mh-letter-removal">').append($('<label>').attr('for',reasonId).text('دلیل برداشتن پیوند'),reason));
+      }
+      item.append(button(alreadyLinked?(pendingRemove?'انصراف از برداشتن پیوند':'برداشتن پیوند'):'حذف از انتخاب‌ها',function(){
+        if(!alreadyLinked)selectedLetters=selectedLetters.filter(function(row){return row!==letter;});
+        else if(pendingRemove)delete removedLetters[letter.id];
+        else removedLetters[letter.id]='';
+        renderEditorLetters();
+        if(alreadyLinked&&!pendingRemove)$('#mh-letter-reason-'+letter.id).trigger('focus');
+      }).addClass('ec-small'));
+    });
+    letterRows.find(':input').prop('disabled',busy||saved);
+  }
+  function resetEditorLetters(result) {
+    linkedLetters=result.data && result.data.letters || [];
+    selectedLetters=[];
+    removedLetters=Object.create(null);
+    var unavailable=result.letters_status==='unavailable'||!letterPicker;
+    letterSection.prop('hidden',!settings.letters_enabled);
+    message(letterMessage,unavailable?'دسترسی به مکاتبات فعلاً برقرار نیست.':'',unavailable);
+    if(letterPicker){
+      letterPicker.reset();
+      letterPicker.host.prop('hidden',unavailable);
+    }
+    renderEditorLetters();
+  }
   function editableState() {
     if(!settings)return;
     category.add(search).add(date).add(description).prop('disabled',saved || busy);
     files.prop('disabled',busy || saved || !allowed('create') || !settings.storage_ready);
     save.prop('disabled',busy).text(saved?'تلاش مجدد پیوست‌های باقی‌مانده':'ذخیره');
     existingFiles.find('button').prop('disabled',busy);
+    letterRows.find(':input').prop('disabled',busy||saved);
+    if(letterPicker)letterPicker.setDisabled(busy||saved);
   }
   function categoryOptions(selected) {
     var q=normalize(search.val()), previous=selected || category.val();category.empty().append($('<option>').val('').text('انتخاب دسته‌بندی'));
@@ -172,7 +241,7 @@
         description.val(editing?editing.description:'');files.val('');progress.empty();message(editorMessage,'');
         mineLabel.text('معدن: '+mine.mine_name);editor.heading.text(editing?'ویرایش سابقه':'ثبت سابقه جدید');
         fileHelp.text('حداکثر ۱۰ پیوست؛ هر فایل تا '+UI.fileSize(settings.max_upload_bytes)+'. PDF، Word، Excel و تصویر.'+(!settings.storage_ready?' مخزن پیوست در دسترس نیست؛ ثبت بدون فایل امکان‌پذیر است.':''));
-        renderFiles();baseline=snapshot();switching=true;view.modal.close();switching=false;editor.modal.open(trigger);
+        renderFiles();resetEditorLetters(result);baseline=snapshot();switching=true;view.modal.close();switching=false;editor.modal.open(trigger);
       }).fail(function(x){message(viewMessage,error(x),true);}).always(function(){busy=false;editableState();});
   }
   function saveEditor() {
@@ -182,9 +251,19 @@
     if(!category.val() || !parsed || !$.trim(description.val())){message(editorMessage,'دسته‌بندی، تاریخ معتبر و شرح را وارد کنید.',true);return;}
     var g=UI.jalaali.toGregorian(parsed.jy,parsed.jm,parsed.jd),iso=g.gy+'-'+('0'+g.gm).slice(-2)+'-'+('0'+g.gd).slice(-2);
     if(iso>settings.today){message(editorMessage,'تاریخ اجرا نمی‌تواند در آینده باشد.',true);return;}
+    var changes=letterChanges();
+    var missingReason=changes.remove.find(function(row){return !row.reason;});
+    if(missingReason){
+      message(editorMessage,'دلیل برداشتن پیوند نامه را وارد کنید.',true);
+      $('#mh-letter-reason-'+missingReason.id).trigger('focus');
+      return;
+    }
+    var payload={mine_id:mine.id,id:editing?editing.id:'',lock_version:editing?editing.lock_version:'',request_id:createRequest,
+      category_id:category.val(),executed_on_fa:UI.latinDigits(date.val()),description:description.val()};
+    if(changes.add.length||changes.remove.length)payload.letter_changes=JSON.stringify(changes);
     busy=true;editableState();message(editorMessage,'در حال ذخیره…');
-    request(editing?'update':'create',{mine_id:mine.id,id:editing?editing.id:'',lock_version:editing?editing.lock_version:'',request_id:createRequest,category_id:category.val(),executed_on_fa:UI.latinDigits(date.val()),description:description.val()})
-      .done(function(r){editing=r.data;saved=true;baseline=snapshot();activeCategory=editing.category_id;editableState();queue.start();
+    request(editing?'update':'create',payload)
+      .done(function(r){editing=r.data;saved=true;resetEditorLetters(r);baseline=snapshot();activeCategory=editing.category_id;editableState();queue.start();
         if(!queue.remaining()){busy=false;switching=true;editor.modal.close();switching=false;showViewer(activeCategory);}
       }).fail(function(x){busy=false;message(editorMessage,error(x),true);editableState();});
   }
@@ -197,6 +276,12 @@
     var body=$('<div>').addClass('mh-entry-body').toggleClass('mh-has-files',record.files.length>0).appendTo(entry);
     var content=$('<div>').addClass('mh-entry-content').appendTo(body);
     content.append($('<p>').addClass('mh-description').text(record.description));
+    if(record.letters && record.letters.length){
+      var correspondence=$('<section class="mh-entry-letters" aria-label="مکاتبات مرتبط">')
+        .append($('<h3>').text('مکاتبات مرتبط')).appendTo(content);
+      var letters=$('<ul class="mh-letter-list">').appendTo(correspondence);
+      record.letters.forEach(function(letter){letters.append($('<li class="mh-letter-row">').append(letterDescription(letter)));});
+    }
     var attachments=$('<aside>').addClass('mh-attachments').attr('aria-label','پیوست‌های سابقه');
     if(record.files.length)body.append(attachments.append($('<h3>').text('پیوست‌ها ('+UI.persianDigits(record.files.length)+')')));
     var attachmentList=$('<div>').addClass('mh-attachment-list').attr({role:'region','aria-label':'فهرست پیوست‌های سابقه',tabindex:'0'}).appendTo(attachments);
@@ -237,7 +322,8 @@
         function load(){
           if(loading)return;loading=true;more.prop('disabled',true);message(status,'در حال بارگذاری…');
           request('list',{mine_id:mine.id,category_id:c.id,offset:offset}).done(function(result){
-            if(epoch!==generation)return;loaded=true;offset=result.next_offset;message(status,'');
+            if(epoch!==generation)return;loaded=true;offset=result.next_offset;
+            message(status,result.letters_status==='unavailable'?'مکاتبات مرتبط فعلاً در دسترس نیستند.':'',result.letters_status==='unavailable');
             $.each(result.data,function(_,record){renderEntry(record,rows);});more.toggle(result.has_more);
           }).fail(function(x){if(epoch===generation){message(status,error(x),true);more.show();}}).always(function(){loading=false;more.prop('disabled',false);});
         }

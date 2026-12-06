@@ -101,6 +101,11 @@ if ($action === 'delete') {
         if ($history->fetch()) {
             throw new EmcoreHttpException(409, 'این معدن دارای سابقهٔ پیگیری است و قابل حذف نیست');
         }
+        $permits = $db->prepare('SELECT id FROM emcore_mine_permits WHERE mine_id = :id LIMIT 1');
+        $permits->execute([':id' => $id]);
+        if ($permits->fetch()) {
+            throw new EmcoreHttpException(409, 'این معدن دارای مجوز ثبت‌شده است و قابل حذف نیست');
+        }
         $activeManager = $db->prepare(
             'SELECT id FROM emcore_mine_technical_managers WHERE mine_id = :id AND deleted_at IS NULL LIMIT 1'
         );

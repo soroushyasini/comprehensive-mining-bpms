@@ -23,6 +23,10 @@ These are the deployable Panel WebControl files corresponding to the secured API
 
 The mines panel also loads `emcore-ui.css`, `emcore-ui.js`, `mine-history.css`, and `mine-history.js` from `/emcore_assets`. Its per-row history and category manager call `/emcore_api/emcore_mine_history.php` with the existing `mines` permissions. Apply migration `019` and deploy the new API/storage helpers before replacing the panel and mines API. See `docs/MINE_HISTORY_MODULE.md`.
 
+For mine permits, apply `032_emcore_mine_permits.sql` before updating the mines API or panel. Deploy `emcore_mine_permits.php`, the updated `_mine_history_storage.php` and `emcore_mines.php`, and `mine-permits.js` in their corresponding API and assets directories. Publish the panel last. Permit images share the private mine-history root (`EMCORE_MINE_HISTORY_STORAGE_ROOT`) and upload size limit, under a separate `permits/` directory. Reading and previewing use `mines:read`. Uploading also requires `mines:create`. The cadastre code and license number are stored on each permit image.
+
+Mine-history correspondence uses migration `033_emcore_mine_history_letters.sql` and the correspondence settings already used by contracts. Apply the migration first. Deploy `_correspondence.php` before updating the two contract adapters (`_contracts_automation.php`, `_contracts_letters.php`) and the history API (`_mine_history_letters.php`, `emcore_mine_history.php`). Deploy `correspondence-picker.js` and `correspondence-picker.css` with the updated versioned contracts and mine-history assets. Publish both WebControls after the files are in place. See [mine history correspondence](../docs/MINE_HISTORY_MODULE.md).
+
 The business-card panel loads same-origin `emcore_assets/emcore-ui.css`, `emcore-ui.js`, `business-cards.css`, and `business-cards.js`. Deploy these assets before installing the panel. It uses ProcessMaker's existing jQuery, one optional image per record, and a shared modal for authorized Blob image previews. See `docs/BUSINESS_CARDS_DEPLOYMENT.md`.
 
 Each panel:

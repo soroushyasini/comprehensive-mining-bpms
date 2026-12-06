@@ -2,378 +2,485 @@
 <html dir="rtl" lang="fa">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="/emcore_assets/emcore-ui.css">
-  <link rel="stylesheet" href="/emcore_assets/mine-history.css?v=20261105-2">
+  <link rel="stylesheet" href="/emcore_assets/correspondence-picker.css?v=1">
+  <link rel="stylesheet" href="/emcore_assets/mine-history.css?v=20261206-1">
   <style>
-    * { box-sizing: border-box; }
-
-    body {
-      font-family: Tahoma, 'Segoe UI', sans-serif;
-      font-size: 13px;
-      background: transparent;
-      color: #1a1a1a;
-      margin: 0;
-      padding: 8px;
+    .emcore-mines {
+      --mine-line: #dfe4d9;
+      --mine-bg: #f6f7f3;
+      --mine-ink: #303432;
+      --mine-muted: #62685f;
+      --mine-control: #777f70;
+      --mine-accent: #30541c;
+      --mine-positive: #eaf4d8;
+      --mine-danger: #8e2924;
+      --mine-danger-bg: #fbedeb;
+      min-width: 0;
+      padding: clamp(8px, 2vw, 24px);
+      border: 1px solid var(--mine-line);
+      border-radius: 12px;
+      background: var(--mine-bg);
+      color: var(--mine-ink);
+      font-size: 16px;
+      line-height: 1.75;
     }
 
-    #errorMessage {
-      color: #c0392b;
-      background: #fdecea;
-      border: 1px solid #f5c6cb;
-      border-radius: 4px;
-      padding: 8px 12px;
-      margin-bottom: 10px;
-      display: none;
-    }
+    .emcore-mines .mine-shell { container-type: inline-size; min-width: 0; }
 
-    /* ── Toolbar ── */
-    #toolbar {
+    .emcore-mines .mine-masthead {
       display: flex;
       align-items: center;
-      gap: 8px;
-      margin-bottom: 12px;
+      justify-content: space-between;
       flex-wrap: wrap;
+      gap: 8px 16px;
+      padding: 12px clamp(12px, 2vw, 20px);
+      border-inline-start: 6px solid var(--ec-primary);
+      border-radius: 12px;
+      background: var(--ec-ink);
+      color: #fff;
     }
 
-    #searchInput {
-      flex: 1;
-      min-width: 160px;
-      padding: 5px 10px;
-      border: 1px solid #ccc;
-      border-radius: 4px;
-      font-family: inherit;
-      font-size: 13px;
-      direction: rtl;
+    .emcore-mines .mine-masthead h1 { font-size: clamp(21px, 3vw, 28px); color: inherit; }
+    .emcore-mines :focus-visible { outline: 2px solid var(--mine-accent); outline-offset: 3px; }
+    .emcore-mines .mine-masthead :focus-visible { outline-color: #fff; }
+
+    .emcore-mines .mine-content {
+      min-width: 0;
+      margin-block-start: 16px;
+      padding: 0;
+      border-color: var(--mine-line);
+      border-radius: 12px;
     }
 
-    #relationshipFilter {
-      min-width: 170px;
-      padding: 5px 10px;
-      border: 1px solid #cbd5e1;
-      border-radius: 4px;
-      background: #fff;
-      color: #334155;
-      font-family: inherit;
-      font-size: 12px;
+    .emcore-mines .mine-filters {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+      gap: 12px;
+      padding: 14px clamp(12px, 2vw, 20px) 0;
     }
 
-    .btn {
-      padding: 5px 14px;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-      font-family: inherit;
-      font-size: 13px;
-      white-space: nowrap;
-    }
-    .btn-primary  { background: #2563eb; color: #fff; }
-    .btn-primary:hover  { background: #1d4ed8; }
-    .btn-warning  { background: #d97706; color: #fff; padding: 3px 10px; font-size: 12px; }
-    .btn-warning:hover  { background: #b45309; }
-    .btn-danger   { background: #dc2626; color: #fff; padding: 3px 10px; font-size: 12px; }
-    .btn-danger:hover   { background: #b91c1c; }
+    .emcore-mines .mine-field { min-width: 0; }
+    .emcore-mines .mine-field label { font-size: 14px; }
 
-    /* ── Table ── */
-    #tableContainer { overflow-x: auto; }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 12px;
+    .emcore-mines :is(.mine-field input, .mine-field select, .mine-field textarea, .ec-btn) {
+      min-height: 44px;
+      border-color: var(--mine-control);
+      border-radius: 8px;
     }
-    thead tr { background: #1e3a5f; color: #fff; }
-    thead th {
+
+    .emcore-mines .ec-btn { color: var(--mine-accent); font-weight: 600; }
+    .emcore-mines .ec-primary { color: #263313; border-color: var(--mine-accent); }
+    .emcore-mines .ec-danger { color: var(--mine-danger); border-color: var(--mine-danger); }
+    .emcore-mines .ec-danger:hover:not(:disabled) { background: var(--mine-danger-bg); }
+    .emcore-mines .ec-small { padding-inline: 8px; font-size: 14px; }
+
+    .emcore-mines #toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      padding: 8px clamp(12px, 2vw, 20px) 12px;
+    }
+
+    .emcore-mines #mh-category-toolbar {
+      margin-inline-start: auto;
+      min-height: 44px;
+      padding: 6px 12px;
+      border: 1px solid var(--mine-control);
+      border-radius: 8px;
+      color: var(--mine-accent);
+      background: var(--ec-surface);
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .emcore-mines #mh-category-toolbar:hover { background: var(--mine-positive); }
+    .emcore-mines :is(.mine-count, .mine-alias, .mine-party) { color: var(--mine-muted); font-size: 14px; }
+    .emcore-mines .mine-party { display: block; margin-block-start: 4px; }
+
+    .emcore-mines #tableContainer { overflow-x: auto; border-block-start: 1px solid var(--mine-line); }
+    .emcore-mines .mine-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .emcore-mines .mine-table :is(th, td) {
       padding: 8px 10px;
-      text-align: right;
-      font-weight: normal;
-      white-space: nowrap;
+      border-block-end: 1px solid var(--mine-line);
+      text-align: center;
+      vertical-align: middle;
+      overflow-wrap: anywhere;
     }
-    tbody tr { border-bottom: 1px solid #e5e7eb; }
-    tbody tr:hover { background: #f0f4ff; }
-    tbody td { padding: 6px 10px; vertical-align: middle; }
 
-    .badge {
+    .emcore-mines .mine-table th { background: var(--mine-bg); color: var(--mine-muted); font-weight: 600; }
+    .emcore-mines .mine-table tr > :nth-child(2) { text-align: start; }
+    .emcore-mines .mine-table tbody tr:last-child td { border-block-end: 0; }
+    .emcore-mines .mine-table tbody tr:hover { background: #f8faf5; }
+    .emcore-mines .mine-name { color: var(--mine-accent); font-weight: 700; }
+    .emcore-mines .mine-number { font-variant-numeric: tabular-nums; }
+
+    .emcore-mines .mine-badge {
       display: inline-block;
       padding: 2px 8px;
-      border-radius: 10px;
-      font-size: 11px;
-      white-space: nowrap;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      overflow-wrap: anywhere;
     }
-    .badge-green  { background: #dcfce7; color: #166534; }
-    .badge-yellow { background: #fef9c3; color: #854d0e; }
-    .badge-gray   { background: #f3f4f6; color: #374151; }
-    .badge-red    { background: #fee2e2; color: #991b1b; }
-    .badge-blue   { background: #dbeafe; color: #1e40af; }
-    .badge-orange { background: #ffedd5; color: #9a3412; }
-    .badge-teal   { background: #ccfbf1; color: #115e59; }
-    .party-name   { display: block; margin-top: 3px; color: #475569; font-size: 11px; }
 
-    .actions { display: flex; gap: 4px; }
+    .emcore-mines .badge-green, .emcore-mines .mh-history-trigger { color: var(--mine-accent); background: var(--mine-positive); }
+    .emcore-mines .badge-yellow { color: #76510c; background: #fff2d9; }
+    .emcore-mines .badge-gray { color: #4e4e50; background: #eee; }
+    .emcore-mines .badge-red { color: var(--mine-danger); background: var(--mine-danger-bg); }
+    .emcore-mines .badge-blue { color: #254568; background: #e9f1fb; }
+    .emcore-mines .badge-orange { color: #814315; background: #fff0e4; }
+    .emcore-mines .badge-teal { color: #18544e; background: #e3f2ef; }
+    .emcore-mines .mine-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px; }
+    .emcore-mines .mine-empty { margin: 0; padding: 24px 12px; text-align: center; color: var(--mine-muted); }
+    .emcore-mines #errorMessage { display: none; margin: 12px 12px 0; }
+    .emcore-mines #modalError { display: none; margin: 0 0 12px; }
 
-    /* ── Modal overlay ── */
-    #modalOverlay {
-      display: none;
+    .emcore-mines .mine-overlay {
       position: fixed;
-      inset: 0;
-      background: rgba(0,0,0,0.45);
-      z-index: 1000;
-      justify-content: center;
-      align-items: flex-start;
-      padding: 30px 10px;
-      overflow-y: auto;
-    }
-    #modalOverlay.open { display: flex; }
-
-    #modal {
-      background: #fff;
-      border-radius: 8px;
-      width: 100%;
-      max-width: 680px;
-      padding: 24px;
-      position: relative;
+      width: min(950px, calc(100% - 16px));
+      max-width: none;
+      max-height: calc(100% - 16px);
+      margin: auto;
+      padding: 0;
+      border: 1px solid var(--mine-line);
+      border-radius: 12px;
+      color: var(--mine-ink);
+      background: var(--ec-surface);
+      overflow: hidden;
     }
 
-    #modal h3 {
-      margin: 0 0 18px;
-      font-size: 15px;
-      color: #1e3a5f;
-      border-bottom: 2px solid #e5e7eb;
-      padding-bottom: 10px;
-    }
+    .emcore-mines .mine-overlay::backdrop { background: #20241c80; }
 
-    .form-grid {
+    .emcore-mines .mine-date > input { padding-right: 50px; text-align: right; }
+    .emcore-mines .mine-date > .ec-date-trigger {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 44px;
+      height: 100%;
+      padding: 0;
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px 16px;
-    }
-    .form-group { display: flex; flex-direction: column; gap: 4px; }
-    .form-group.full { grid-column: 1 / -1; }
-    .form-group label { font-size: 12px; color: #555; }
-    .form-group input,
-    .form-group select,
-    .form-group textarea {
-      padding: 6px 10px;
-      border: 1px solid #d1d5db;
-      border-radius: 4px;
-      font-family: inherit;
-      font-size: 13px;
-      direction: rtl;
-    }
-    .form-group textarea { resize: vertical; min-height: 60px; }
-    .form-group input:focus,
-    .form-group select:focus,
-    .form-group textarea:focus {
-      outline: none;
-      border-color: #2563eb;
-      box-shadow: 0 0 0 2px rgba(37,99,235,0.15);
+      place-items: center;
+      border: 0;
+      background: transparent;
     }
 
-    .section-title {
-      grid-column: 1 / -1;
-      font-size: 11px;
-      font-weight: bold;
-      color: #6b7280;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      margin-top: 6px;
-      border-bottom: 1px solid #f3f4f6;
-      padding-bottom: 4px;
+    .emcore-mines .mine-date > .ec-date-trigger:focus-visible { outline-offset: -3px; }
+    .emcore-mines .mine-date > .ec-calendar { right: 0; left: auto; width: min(320px, calc(100vw - 64px)); }
+    .emcore-mines .mine-date .ec-calendar button { min-height: 34px; }
+    .emcore-mines .mine-permit-list { display: grid; gap: 8px; margin-block-start: 10px; }
+    .emcore-mines .mine-permit-item { padding: 10px 12px; overflow-wrap: anywhere; }
+    .emcore-mines #minePermitList { grid-column: 1 / -1; min-width: 0; }
+
+    .emcore-mines .mine-dialog {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      max-height: calc(100vh - 18px);
+      max-height: calc(100dvh - 18px);
     }
 
-    .modal-footer {
+    .emcore-mines :is(.mine-dialog-head, .mine-dialog-foot) {
       display: flex;
-      justify-content: flex-start;
+      align-items: center;
+      flex-wrap: wrap;
       gap: 8px;
-      margin-top: 20px;
-      padding-top: 14px;
-      border-top: 1px solid #e5e7eb;
+      padding: 8px clamp(12px, 3vw, 24px);
     }
-    .btn-close-modal {
-      background: #f3f4f6;
-      color: #374151;
-      padding: 6px 16px;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-      font-family: inherit;
-      font-size: 13px;
-    }
-    .btn-save {
-      background: #2563eb;
-      color: #fff;
-      padding: 6px 20px;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-      font-family: inherit;
-      font-size: 13px;
-    }
-    .btn-save:hover { background: #1d4ed8; }
 
-    #modalError {
-      color: #c0392b;
-      font-size: 12px;
-      margin-top: 8px;
-      display: none;
+    .emcore-mines .mine-dialog-head { justify-content: space-between; border-block-end: 1px solid var(--mine-line); }
+    .emcore-mines .mine-dialog-foot { justify-content: end; border-block-start: 1px solid var(--mine-line); }
+    .emcore-mines .mine-dialog-scroll {
+      overflow: auto;
+      overscroll-behavior: contain;
+      padding: 12px clamp(12px, 3vw, 24px);
+      background: var(--mine-bg);
+    }
+
+    .emcore-mines .mine-form-section {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+      gap: 12px;
+      margin-block-end: 12px;
+      padding: 12px;
+      border-color: var(--mine-line);
+      border-radius: 12px;
+    }
+
+    .emcore-mines .mine-form-section:last-child { margin-block-end: 0; }
+    .emcore-mines .mine-form-section h3, .emcore-mines .mine-wide-field { grid-column: 1 / -1; }
+    .emcore-mines .mine-form-section h3 { font-size: 18px; }
+
+    @container (max-width: 800px) {
+      .emcore-mines .mine-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+
+      .emcore-mines .mine-table, .emcore-mines .mine-table tbody { display: block; }
+      .emcore-mines .mine-table tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 12px;
+        margin: 0;
+        padding: 12px;
+        border-block-end: 1px solid var(--mine-line);
+      }
+
+      .emcore-mines .mine-table tbody tr:last-child { border-block-end: 0; }
+      .emcore-mines .mine-table tbody td { display: block; min-width: 0; padding: 0; border: 0; text-align: start; }
+      .emcore-mines .mine-table td[data-label]::before {
+        display: block;
+        content: attr(data-label);
+        color: var(--mine-muted);
+        font-size: 13px;
+      }
+
+      .emcore-mines .mine-table .mine-name-cell { grid-column: 1 / -1; grid-row: 1; font-size: 16px; }
+      .emcore-mines .mine-table :is(.mine-relationship-cell, .mine-status-cell) { grid-row: 2; }
+      .emcore-mines .mine-table .mine-actions-cell { grid-column: 1 / -1; }
+      .emcore-mines .mine-actions { justify-content: start; }
+    }
+
+    @container (max-width: 500px) {
+      .emcore-mines .mine-filters { grid-template-columns: minmax(0, 1fr); gap: 8px; }
     }
   </style>
 </head>
 <body>
 
-  <div id="errorMessage"></div>
+<section class="emcore-ui emcore-mines" lang="fa" dir="rtl" aria-labelledby="mineTitle">
+  <div class="mine-shell">
+    <header class="mine-masthead">
+      <h1 id="mineTitle">مدیریت معادن</h1>
+      <button type="button" id="addMineButton" class="ec-btn ec-primary" style="display:none" onclick="openCreate()">افزودن معدن</button>
+    </header>
 
-  <div id="toolbar">
-    <button type="button" id="addMineButton" class="btn btn-primary" onclick="openCreate()">+ افزودن معدن</button>
-    <select id="relationshipFilter" autocomplete="off" onchange="filterTable()" aria-label="فیلتر نوع رابطه">
-      <option value="">همه روابط</option>
-      <option value="owned">معادن مجموعه</option>
-      <option value="contractor">پروژه پیمانکاری</option>
-      <option value="personnel_related">مرتبط با پرسنل</option>
-    </select>
-    <input type="text" id="searchInput" autocomplete="off" placeholder="جستجو در نام معدن، کانی یا طرف مرتبط..." oninput="filterTable()" />
-  </div>
-
-  <div id="tableContainer"><p>در حال بارگذاری...</p></div>
-
-  <!-- ── Modal ── -->
-  <div id="modalOverlay">
-    <div id="modal">
-      <h3 id="modalTitle">افزودن معدن</h3>
-      <input type="hidden" id="editId" value="">
-
-      <div class="form-grid">
-
-        <div class="section-title">اطلاعات پایه</div>
-
-        <div class="form-group">
-          <label>نوع رابطه *</label>
-          <select id="f_relationship_type" onchange="toggleRelationshipFields()">
-            <option value="owned">معدن مجموعه</option>
+    <div class="ec-card mine-content">
+      <div id="errorMessage" class="ec-message error" role="alert"></div>
+      <div class="mine-filters">
+        <div class="mine-field">
+          <label for="searchInput">جست‌وجو</label>
+          <input type="search" id="searchInput" autocomplete="off" placeholder="جستجو در نام معدن، کانی یا طرف مرتبط..." oninput="filterTable()" />
+        </div>
+        <div class="mine-field">
+          <label for="relationshipFilter">نوع رابطه</label>
+          <select id="relationshipFilter" autocomplete="off" onchange="filterTable()" aria-label="فیلتر نوع رابطه">
+            <option value="">همه روابط</option>
+            <option value="owned">معادن مجموعه</option>
             <option value="contractor">پروژه پیمانکاری</option>
             <option value="personnel_related">مرتبط با پرسنل</option>
           </select>
         </div>
-
-        <div class="form-group" id="companyField">
-          <label id="companyFieldLabel">شرکت *</label>
-          <select id="f_company_id"><option value="">-- انتخاب شرکت --</option></select>
-        </div>
-
-        <div class="form-group full" id="personField" style="display:none">
-          <label>شخص مرتبط *</label>
-          <select id="f_related_person_id"><option value="">-- انتخاب شخص --</option></select>
-        </div>
-
-        <div class="form-group">
-          <label>نام معدن *</label>
-          <input type="text" id="f_mine_name" />
-        </div>
-
-        <div class="form-group">
-          <label>نام مستعار</label>
-          <input type="text" id="f_alias_name" />
-        </div>
-
-        <div class="form-group">
-          <label>نوع کانی *</label>
-          <input type="text" id="f_mineral_type" />
-        </div>
-
-        <div class="form-group">
-          <label>زیرنوع کانسنگ</label>
-          <input type="text" id="f_ore_subtype" />
-        </div>
-
-        <div class="form-group">
-          <label for="f_status">وضعیت *</label>
-          <select id="f_status">
-            <option value="">-- انتخاب --</option>
-            <option>دارای پروانه اکتشاف</option>
-            <option>دارای گواهی کشف</option>
-            <option>دارای پروانه بهره‌برداری</option>
-            <option>در حال دریافت پروانه اکتشاف</option>
-            <option>در حال دریافت گواهی کشف</option>
-            <option>در حال دریافت پروانه بهره‌برداری</option>
-            <option>ابطال</option>
-            <option>تعیین تکلیف</option>
-            <option>فاقد اطلاعات</option>
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label>کد کاداستر</label>
-          <input type="text" id="f_cadastre_code" />
-        </div>
-
-        <div class="section-title">اطلاعات پروانه</div>
-
-        <div class="form-group">
-          <label>شماره پروانه</label>
-          <input type="text" id="f_license_number" />
-        </div>
-
-        <div class="form-group">
-          <label>تاریخ صدور پروانه (شمسی)</label>
-          <input type="text" id="f_license_date_fa" placeholder="مثال: ۱۳۹۷/۰۳/۲۹" />
-        </div>
-
-        <div class="form-group">
-          <label>اعتبار پروانه (شمسی)</label>
-          <input type="text" id="f_license_validity_fa" placeholder="مثال: ۱۴۰۷/۰۳/۲۹" />
-        </div>
-
-        <div class="form-group">
-          <label>اعتبار پروانه (میلادی - محاسبه خودکار)</label>
-          <input type="text" id="f_license_validity_en" placeholder="محاسبه از تاریخ شمسی" dir="ltr" readonly />
-        </div>
-
-        <div class="form-group">
-          <label>تاریخ ضمانت‌نامه (شمسی)</label>
-          <input type="text" id="f_guarantee_letter_date_fa" />
-        </div>
-
-        <div class="section-title">ذخیره و استخراج</div>
-
-        <div class="form-group">
-          <label>ذخیره قطعی (تن)</label>
-          <input type="number" id="f_proven_reserve_tons" />
-        </div>
-
-        <div class="form-group">
-          <label>ذخیره احتمالی (تن)</label>
-          <input type="number" id="f_probable_reserve_tons" />
-        </div>
-
-        <div class="form-group">
-          <label>استخراج سالانه (تن)</label>
-          <input type="number" id="f_annual_extraction_tons" />
-        </div>
-
-        <div class="form-group">
-          <label>عیار حد (cutoff)</label>
-          <input type="text" id="f_cutoff_grade" placeholder="مثال: 20%" />
-        </div>
-
-        <div class="form-group">
-          <label>عیار متوسط</label>
-          <input type="text" id="f_average_grade" placeholder="مثال: 53%" />
-        </div>
-
-        <div class="form-group full">
-          <label>یادداشت</label>
-          <textarea id="f_notes"></textarea>
-        </div>
-
       </div>
-
-      <div id="modalError"></div>
-
-      <div class="modal-footer">
-        <button type="button" class="btn-save" onclick="saveRecord()">ذخیره</button>
-        <button type="button" class="btn-close-modal" onclick="closeModal()">انصراف</button>
+      <div id="toolbar">
+        <span id="mineResultCount" class="mine-count" role="status">در حال دریافت اطلاعات…</span>
       </div>
+      <div id="tableContainer"></div>
     </div>
   </div>
+
+  <dialog id="modalOverlay" class="mine-overlay" aria-labelledby="modalTitle">
+    <div class="mine-dialog">
+      <header class="mine-dialog-head">
+        <h2 id="modalTitle">افزودن معدن</h2>
+        <button type="button" class="ec-btn ec-small" onclick="closeModal()">بستن</button>
+      </header>
+      <div class="mine-dialog-scroll">
+        <div id="modalError" class="ec-message error" role="alert"></div>
+        <input type="hidden" id="editId" value="">
+
+        <section class="ec-card mine-form-section" aria-labelledby="mineIdentityTitle">
+          <h3 id="mineIdentityTitle">اطلاعات پایه</h3>
+
+          <div class="mine-field">
+            <label for="f_relationship_type">نوع رابطه *</label>
+            <select id="f_relationship_type" onchange="toggleRelationshipFields()">
+              <option value="owned">معدن مجموعه</option>
+              <option value="contractor">پروژه پیمانکاری</option>
+              <option value="personnel_related">مرتبط با پرسنل</option>
+            </select>
+          </div>
+
+          <div class="mine-field" id="companyField">
+            <label id="companyFieldLabel" for="f_company_id">شرکت *</label>
+            <select id="f_company_id"><option value="">-- انتخاب شرکت --</option></select>
+          </div>
+
+          <div class="mine-field mine-wide-field" id="personField" style="display:none">
+            <label for="f_related_person_id">شخص مرتبط *</label>
+            <select id="f_related_person_id"><option value="">-- انتخاب شخص --</option></select>
+          </div>
+
+          <div class="mine-field">
+            <label for="f_mine_name">نام معدن *</label>
+            <input type="text" id="f_mine_name" />
+          </div>
+
+          <div class="mine-field">
+            <label for="f_alias_name">نام مستعار</label>
+            <input type="text" id="f_alias_name" />
+          </div>
+
+          <div class="mine-field">
+            <label for="f_mineral_type">نوع کانی *</label>
+            <input type="text" id="f_mineral_type" />
+          </div>
+
+          <div class="mine-field">
+            <label for="f_ore_subtype">زیرنوع کانسنگ</label>
+            <input type="text" id="f_ore_subtype" />
+          </div>
+
+          <div class="mine-field">
+            <label for="f_status">وضعیت *</label>
+            <select id="f_status">
+              <option value="">-- انتخاب --</option>
+              <option>دارای پروانه اکتشاف</option>
+              <option>دارای گواهی کشف</option>
+              <option>دارای پروانه بهره‌برداری</option>
+              <option>در حال دریافت پروانه اکتشاف</option>
+              <option>در حال دریافت گواهی کشف</option>
+              <option>در حال دریافت پروانه بهره‌برداری</option>
+              <option>ابطال</option>
+              <option>تعیین تکلیف</option>
+              <option>فاقد اطلاعات</option>
+            </select>
+          </div>
+
+          <div class="mine-field">
+            <label for="f_cadastre_code">کد کاداستر</label>
+            <input type="text" id="f_cadastre_code" />
+          </div>
+
+        </section>
+        <section class="ec-card mine-form-section" aria-labelledby="mineLicenseTitle">
+          <h3 id="mineLicenseTitle">اطلاعات پروانه</h3>
+
+          <div class="mine-field">
+            <label for="f_license_number">شماره پروانه</label>
+            <input type="text" id="f_license_number" />
+          </div>
+
+          <div class="mine-field">
+            <label for="f_license_date_fa">تاریخ صدور پروانه (شمسی)</label>
+            <div class="mine-date">
+              <input type="text" id="f_license_date_fa" dir="ltr" autocomplete="off" placeholder="مثال: ۱۳۹۷/۰۳/۲۹">
+            </div>
+          </div>
+
+          <div class="mine-field">
+            <label for="f_license_validity_fa">اعتبار پروانه (شمسی)</label>
+            <div class="mine-date">
+              <input type="text" id="f_license_validity_fa" dir="ltr" autocomplete="off" placeholder="مثال: ۱۴۰۷/۰۳/۲۹">
+            </div>
+          </div>
+
+          <div class="mine-field">
+            <label for="f_license_validity_en">اعتبار پروانه (میلادی - محاسبه خودکار)</label>
+            <input type="text" id="f_license_validity_en" placeholder="محاسبه از تاریخ شمسی" dir="ltr" readonly />
+          </div>
+
+          <div class="mine-field">
+            <label for="f_guarantee_letter_date_fa">تاریخ ضمانت‌نامه (شمسی)</label>
+            <div class="mine-date">
+              <input type="text" id="f_guarantee_letter_date_fa" dir="ltr" autocomplete="off">
+            </div>
+          </div>
+
+        </section>
+        <section class="ec-card mine-form-section" aria-labelledby="mineReserveTitle">
+          <h3 id="mineReserveTitle">ذخیره و استخراج</h3>
+
+          <div class="mine-field">
+            <label for="f_proven_reserve_tons">ذخیره قطعی (تن)</label>
+            <input type="number" id="f_proven_reserve_tons" />
+          </div>
+
+          <div class="mine-field">
+            <label for="f_probable_reserve_tons">ذخیره احتمالی (تن)</label>
+            <input type="number" id="f_probable_reserve_tons" />
+          </div>
+
+          <div class="mine-field">
+            <label for="f_annual_extraction_tons">استخراج سالانه (تن)</label>
+            <input type="number" id="f_annual_extraction_tons" />
+          </div>
+
+          <div class="mine-field">
+            <label for="f_cutoff_grade">عیار حد (cutoff)</label>
+            <input type="text" id="f_cutoff_grade" placeholder="مثال: 20%" />
+          </div>
+
+          <div class="mine-field">
+            <label for="f_average_grade">عیار متوسط</label>
+            <input type="text" id="f_average_grade" placeholder="مثال: 53%" />
+          </div>
+
+          <div class="mine-field mine-wide-field">
+            <label for="f_notes">یادداشت</label>
+            <textarea id="f_notes"></textarea>
+          </div>
+
+        </section>
+      </div>
+
+      <footer class="mine-dialog-foot">
+        <button type="button" class="ec-btn" onclick="closeModal()">انصراف</button>
+        <button type="button" class="ec-btn ec-primary" onclick="saveRecord()">ذخیره</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <dialog id="minePermitsDialog" class="mine-overlay" aria-labelledby="minePermitsTitle">
+    <div class="mine-dialog">
+      <header class="mine-dialog-head">
+        <h2 id="minePermitsTitle">مجوزها</h2>
+        <button type="button" class="ec-btn ec-small" id="closeMinePermits">بستن</button>
+      </header>
+      <div class="mine-dialog-scroll">
+        <p id="minePermitMessage" class="ec-message" role="status" hidden></p>
+        <section id="minePermitUpload" class="ec-card mine-form-section" aria-labelledby="minePermitUploadTitle" hidden>
+          <h3 id="minePermitUploadTitle">ثبت تصویر مجوز</h3>
+          <div class="mine-field">
+            <label for="minePermitType">نوع مجوز</label>
+            <select id="minePermitType" required>
+              <option value="">انتخاب کنید</option>
+              <option value="exploration_license">پروانه اکتشاف</option>
+              <option value="discovery_certificate">گواهی کشف</option>
+              <option value="exploitation_license">پروانه بهره‌برداری</option>
+            </select>
+          </div>
+          <div class="mine-field">
+            <label for="minePermitCadastre">کد کاداستر</label>
+            <input id="minePermitCadastre" maxlength="50" dir="auto" required>
+          </div>
+          <div class="mine-field">
+            <label for="minePermitNumber">شماره پروانه</label>
+            <input id="minePermitNumber" maxlength="50" dir="auto" required>
+          </div>
+          <div class="mine-field">
+            <label for="minePermitFile">تصویر مجوز</label>
+            <input type="file" id="minePermitFile" accept=".jpg,.jpeg,.png" aria-describedby="minePermitFileHint" required>
+            <small id="minePermitFileHint"></small>
+          </div>
+          <div class="mine-wide-field"><button type="button" id="saveMinePermit" class="ec-btn ec-primary">بارگذاری تصویر</button></div>
+        </section>
+        <section class="ec-card mine-form-section" aria-labelledby="minePermitListTitle">
+          <h3 id="minePermitListTitle">مجوزهای ثبت‌شده</h3>
+          <div id="minePermitList" aria-live="polite"></div>
+        </section>
+      </div>
+    </div>
+  </dialog>
+</section>
 
   <script>
     var API_URL   = '/emcore_api/emcore_mines.php';
@@ -391,10 +498,10 @@
     });
     function applyEmcorePermissions() {
       $('#addMineButton').toggle(Number(EMCORE_PERMISSIONS.can_create) === 1);
-      $('#tableContainer .btn-warning').toggle(Number(EMCORE_PERMISSIONS.can_update) === 1);
-      $('#tableContainer .btn-danger').toggle(Number(EMCORE_PERMISSIONS.can_delete) === 1);
+      $('#tableContainer .mine-edit').toggle(Number(EMCORE_PERMISSIONS.can_update) === 1);
+      $('#tableContainer .mine-delete').toggle(Number(EMCORE_PERMISSIONS.can_delete) === 1);
     }
-    var ALL_DATA  = [];
+    var ALL_DATA  = null;
     var COMPANIES = [];
     var PERSONS   = [];
     var RELATIONSHIP_LABELS = {
@@ -420,7 +527,10 @@
     // ── Init ────────────────────────────────────────────────────────────────
     $(document).ready(function () {
       applyEmcorePermissions();
-      $('#searchInput, #relationshipFilter').val('');
+      $('#searchInput').val('').on('keydown', function (event) {
+        if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
+      });
+      $('#relationshipFilter').val('');
       setTimeout(function () {
         loadCompanies(function () {
           loadPersons(function () {
@@ -468,53 +578,63 @@
     // ── Load list ────────────────────────────────────────────────────────────
     function loadData() {
       $.post(API_URL, { action: 'list' }, function (res) {
-        if (!res.success) { showError(res.error || 'خطا در بارگذاری'); return; }
+        if (!res.success) { showListError(res.error || 'خطا در بارگذاری فهرست'); return; }
         ALL_DATA = res.data;
         filterTable();
         hideError();
       }, 'json').fail(function () {
-        showError('ارتباط با سرور برقرار نشد');
+        showListError('ارتباط با سرور برقرار نشد');
       });
+    }
+
+    function showListError(message) {
+      if (!ALL_DATA) $('#mineResultCount').empty();
+      showError(message);
     }
 
     // ── Draw table ───────────────────────────────────────────────────────────
     function drawTable(data) {
+      $('#mineResultCount').text(data.length.toLocaleString('fa-IR') + ' معدن');
       if (!data.length) {
-        $('#tableContainer').html('<p style="color:#888;padding:12px">موردی یافت نشد</p>');
+        $('#tableContainer').html('<p class="mine-empty">موردی یافت نشد</p>');
         return;
       }
 
-      var html = '<table>'
-        + '<thead><tr>'
-        + '<th>#</th>'
-        + '<th>نام معدن</th>'
-        + '<th>رابطه و طرف مرتبط</th>'
-        + '<th>کانی</th>'
-        + '<th>وضعیت</th>'
-        + '<th>شماره پروانه</th>'
-        + '<th>کد کاداستر</th>'
-        + '<th>استخراج سالانه (تن)</th>'
-        + '<th>عملیات</th>'
-        + '</tr></thead><tbody>';
+      var html = '<table class="mine-table" role="table" aria-label="فهرست معادن">'
+        + '<thead role="rowgroup"><tr role="row">'
+        + '<th role="columnheader" scope="col">شناسه</th>'
+        + '<th role="columnheader" scope="col">نام معدن</th>'
+        + '<th role="columnheader" scope="col">رابطه و طرف مرتبط</th>'
+        + '<th role="columnheader" scope="col">کانی</th>'
+        + '<th role="columnheader" scope="col">وضعیت</th>'
+        + '<th role="columnheader" scope="col">شماره پروانه</th>'
+        + '<th role="columnheader" scope="col">کد کاداستر</th>'
+        + '<th role="columnheader" scope="col">استخراج سالانه (تن)</th>'
+        + '<th role="columnheader" scope="col">عملیات</th>'
+        + '</tr></thead><tbody role="rowgroup">';
 
       $.each(data, function (i, row) {
-        html += '<tr>'
-          + '<td>' + row.id + '</td>'
-          + '<td><strong>' + escapeHtml(row.mine_name || '—') + '</strong>'
-          + (row.alias_name ? '<br><small style="color:#888">' + escapeHtml(row.alias_name) + '</small>' : '')
+        var id = Number(row.id);
+        var extraction = row.annual_extraction_tons == null || row.annual_extraction_tons === ''
+          ? '—' : Number(row.annual_extraction_tons).toLocaleString('fa-IR');
+        html += '<tr role="row">'
+          + '<td role="cell" class="mine-number" data-label="شناسه"><bdi>' + id.toLocaleString('fa-IR') + '</bdi></td>'
+          + '<td role="cell" class="mine-name-cell"><strong class="mine-name">' + escapeHtml(row.mine_name || '—') + '</strong>'
+          + (row.alias_name ? '<small class="mine-alias">' + escapeHtml(row.alias_name) + '</small>' : '')
           + '</td>'
-          + '<td>' + badgeRelationship(row.relationship_type)
-          + '<span class="party-name">' + escapeHtml(row.relationship_type === 'personnel_related'
+          + '<td role="cell" class="mine-relationship-cell">' + badgeRelationship(row.relationship_type)
+          + '<span class="mine-party">' + escapeHtml(row.relationship_type === 'personnel_related'
               ? (row.related_person_name || '—') : (row.company_name || '—')) + '</span></td>'
-          + '<td>' + escapeHtml(row.mineral_type || '—') + '</td>'
-          + '<td>' + badgeStatus(row.status) + '</td>'
-          + '<td>' + escapeHtml(row.license_number || '—') + '</td>'
-          + '<td>' + escapeHtml(row.cadastre_code || '—') + '</td>'
-          + '<td>' + (row.annual_extraction_tons ? Number(row.annual_extraction_tons).toLocaleString('fa-IR') : '—') + '</td>'
-          + '<td><div class="actions">'
-          + '<button type="button" class="btn mh-history-trigger" data-mine-id="' + Number(row.id) + '">سوابق</button>'
-          + '<button type="button" class="btn btn-warning" onclick="openEdit(' + row.id + ')">ویرایش</button>'
-          + '<button type="button" class="btn btn-danger"  onclick="goDelete(' + row.id + ', \'' + escapeHtml(safeStr(row.mine_name)) + '\')">حذف</button>'
+          + '<td role="cell" data-label="کانی">' + escapeHtml(row.mineral_type || '—') + '</td>'
+          + '<td role="cell" class="mine-status-cell">' + badgeStatus(row.status) + '</td>'
+          + '<td role="cell" class="mine-number" data-label="شماره پروانه"><bdi>' + escapeHtml(row.license_number || '—') + '</bdi></td>'
+          + '<td role="cell" class="mine-number" data-label="کد کاداستر"><bdi>' + escapeHtml(row.cadastre_code || '—') + '</bdi></td>'
+          + '<td role="cell" class="mine-number" data-label="استخراج سالانه (تن)"><bdi>' + extraction + '</bdi></td>'
+          + '<td role="cell" class="mine-actions-cell"><div class="mine-actions">'
+          + '<button type="button" class="ec-btn ec-small mh-history-trigger" data-mine-id="' + id + '">سوابق</button>'
+          + '<button type="button" class="ec-btn ec-small mine-permits-trigger" data-mine-id="' + id + '">مجوزها</button>'
+          + '<button type="button" class="ec-btn ec-small mine-edit" onclick="openEdit(' + id + ')">ویرایش</button>'
+          + '<button type="button" class="ec-btn ec-small ec-danger mine-delete" data-mine-id="' + id + '">حذف</button>'
           + '</div></td>'
           + '</tr>';
       });
@@ -528,7 +648,7 @@
       var label = RELATIONSHIP_LABELS[type] || type || '—';
       var css = type === 'owned' ? 'badge-blue'
         : (type === 'contractor' ? 'badge-orange' : 'badge-teal');
-      return '<span class="badge ' + css + '">' + escapeHtml(label) + '</span>';
+      return '<span class="mine-badge ' + css + '">' + escapeHtml(label) + '</span>';
     }
 
     function displayMineStatus(status) {
@@ -539,11 +659,12 @@
       var label = displayMineStatus(status);
       var color = Object.prototype.hasOwnProperty.call(STATUS_BADGE_COLORS, label)
         ? STATUS_BADGE_COLORS[label] : 'gray';
-      return '<span class="badge badge-' + color + '">' + escapeHtml(label || '—') + '</span>';
+      return '<span class="mine-badge badge-' + color + '">' + escapeHtml(label || '—') + '</span>';
     }
 
     // ── Search / filter ──────────────────────────────────────────────────────
     function filterTable() {
+      if (!ALL_DATA) return;
       var q = ($('#searchInput').val() || '').toLowerCase();
       var statusQuery = q.replace('بهره برداری', 'بهره‌برداری');
       var relationship = $('#relationshipFilter').val();
@@ -568,7 +689,7 @@
       $('#modalTitle').text('افزودن معدن');
       $('#editId').val('');
       clearForm();
-      $('#modalOverlay').addClass('open');
+      showMineForm();
     }
 
     function openEdit(id) {
@@ -598,13 +719,52 @@
         $('#f_cutoff_grade').val(d.cutoff_grade);
         $('#f_average_grade').val(d.average_grade);
         $('#f_notes').val(d.notes);
-        $('#modalOverlay').addClass('open');
+        showMineForm();
       }, 'json');
     }
 
-    function closeModal() {
-      $('#modalOverlay').removeClass('open');
+    function showMineForm() {
+      var dialog = document.getElementById('modalOverlay');
+      initMineDatePickers();
       $('#modalError').hide().text('');
+      $('.emcore-mines .mine-dialog-scroll').scrollTop(0);
+      if (!dialog.open) dialog.showModal();
+    }
+
+    function closeModal() {
+      document.getElementById('modalOverlay').close();
+    }
+
+    var mineDatePickers = [];
+    function initMineDatePickers() {
+      var ui = window.EmcoreUI;
+      if (mineDatePickers.length || !ui) return;
+      var tehran = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Tehran', year:'numeric', month:'2-digit', day:'2-digit'});
+      var calendarIcon = '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2"/></svg>';
+      $('.emcore-mines .mine-date input').each(function () {
+        var picker = new ui.DatePicker(this, {today: function () {
+          var date = {};
+          tehran.formatToParts(new Date()).forEach(function (part) { date[part.type] = part.value; });
+          return ui.todayFromGregorian([date.year, date.month, date.day].join('-'));
+        }});
+        mineDatePickers.push(picker);
+        var label = $('label[for="' + this.id + '"]').text();
+        $(this).siblings('.ec-date-trigger').attr('aria-label', 'تقویم ' + label).html(calendarIcon);
+      });
+      $('#modalOverlay').on('close', function () {
+        mineDatePickers.forEach(function (picker) { picker.close(); });
+      });
+      $('#f_license_validity_fa').on('input change', function () {
+        var date = ui.parseDate(this.value);
+        var gregorian = date && ui.jalaali.toGregorian(date.jy, date.jm, date.jd);
+        $('#f_license_validity_en').val(gregorian
+          ? [gregorian.gy, ('0' + gregorian.gm).slice(-2), ('0' + gregorian.gd).slice(-2)].join('-') : '');
+      });
+    }
+
+    function mineDateValue(selector) {
+      var value = $.trim($(selector).val());
+      return window.EmcoreUI ? window.EmcoreUI.latinDigits(value) : value;
     }
 
     function clearForm() {
@@ -668,9 +828,9 @@
         status:                   $('#f_status').val(),
         cadastre_code:            $('#f_cadastre_code').val(),
         license_number:           $('#f_license_number').val(),
-        license_date_fa:          $('#f_license_date_fa').val(),
-        license_validity_fa:      $('#f_license_validity_fa').val(),
-        guarantee_letter_date_fa: $('#f_guarantee_letter_date_fa').val(),
+        license_date_fa:          mineDateValue('#f_license_date_fa'),
+        license_validity_fa:      mineDateValue('#f_license_validity_fa'),
+        guarantee_letter_date_fa: mineDateValue('#f_guarantee_letter_date_fa'),
         proven_reserve_tons:      $('#f_proven_reserve_tons').val(),
         probable_reserve_tons:    $('#f_probable_reserve_tons').val(),
         annual_extraction_tons:   $('#f_annual_extraction_tons').val(),
@@ -689,20 +849,24 @@
     }
 
     // ── Delete ───────────────────────────────────────────────────────────────
-    function goDelete(id, label) {
+    $('#tableContainer').on('click', '.mine-delete', function () {
+      var id = Number(this.getAttribute('data-mine-id'));
+      var label = $(this).closest('tr').find('.mine-name').text();
       if (!confirm('حذف معدن «' + label + '»؟')) return;
       $.post(API_URL, { action: 'delete', id: id }, function (res) {
         if (!res.success) { showError(res.error || 'خطا در حذف'); return; }
         loadData();
       }, 'json');
-    }
+    });
 
     // ── Helpers ──────────────────────────────────────────────────────────────
     function showError(msg)  { $('#errorMessage').text(msg).show(); }
     function hideError()     { $('#errorMessage').hide(); }
-    function modalError(msg) { $('#modalError').text(msg).show(); }
+    function modalError(msg) {
+      $('#modalError').text(msg).show();
+      $('.emcore-mines .mine-dialog-scroll').scrollTop(0);
+    }
     function escapeHtml(value) { return $('<div>').text(value == null ? '' : String(value)).html(); }
-    function safeStr(s)      { return (s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"); }
 
     // Close modal on overlay click
     $('#modalOverlay').on('click', function (e) {
@@ -710,6 +874,8 @@
     });
   </script>
 <script src="/emcore_assets/emcore-ui.js"></script>
-<script src="/emcore_assets/mine-history.js?v=20261105-2"></script>
+<script src="/emcore_assets/correspondence-picker.js?v=1"></script>
+<script src="/emcore_assets/mine-history.js?v=20261206-1"></script>
+<script src="/emcore_assets/mine-permits.js?v=1"></script>
 </body>
 </html>

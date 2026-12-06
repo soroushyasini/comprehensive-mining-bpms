@@ -1,0 +1,10 @@
+.emcore-ui .ec-letter-picker { display: grid; gap: .75rem; }
+.emcore-ui .ec-letter-field .ec-suggestions { position: static; max-height: 11rem; border-radius: 0 0 6px 6px; }
+.emcore-ui .ec-letter-field .ct-letter-hint:empty { display: none; }
+.emcore-ui .ec-letter-field .ct-letter-preview { margin-block: .4rem 0; padding: .4rem .65rem; border-inline-start: 3px solid var(--ec-primary-dark); background: #eaf4d8; overflow-wrap: anywhere; height: 4.5rem; overflow: auto; }
+.emcore-ui .ec-letter-field .ct-letter-preview:empty { visibility: hidden; }
+.emcore-ui .ec-letter-field .ct-letter-touch-preview { display: none; }
+@media (hover: none) {
+    .emcore-ui .ec-letter-field .ct-letter-preview { display: none; }
+    .emcore-ui .ec-letter-field .ct-letter-touch-preview { display: block; color: var(--ec-ink); overflow-wrap: anywhere; }
+}

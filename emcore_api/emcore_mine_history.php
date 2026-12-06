@@ -1,17 +1,19 @@
 <?php
 require_once __DIR__.'/_mine_history_storage.php';
+require_once __DIR__.'/_mine_history_letters.php';
 
-$action=emcore_action(['lookups','summary','list','get','create','update','delete','upload','download','delete_file','category_create','category_update']);
+$action=emcore_action(['lookups','summary','list','get','create','update','delete','upload','download','delete_file','category_create','category_update','letter_registries','letter_search']);
 $user=emcore_require_permission('mines','read');
 $cap=['create'=>'create','category_create'=>'create','upload'=>'create','update'=>'update','category_update'=>'update','delete'=>'delete','delete_file'=>'delete'];
 if (isset($cap[$action])) { emcore_require_permission('mines',$cap[$action]);emcore_require_csrf(); }
 $db=emcore_db();
+$actor=$user['USR_UID'];
 
 if ($action==='lookups') {
     emcore_json(['success'=>true,'csrf_token'=>emcore_csrf_token(),'permissions'=>emcore_module_permissions('mines'),
         'today'=>emcore_mh_today(),'storage_ready'=>emcore_mh_storage_ready(),'max_files'=>10,
         'max_upload_bytes'=>emcore_mh_storage_settings()['max_bytes'],
-        'extensions'=>emcore_mh_extensions('attachment'),
+        'extensions'=>emcore_mh_extensions('attachment'),'letters_enabled'=>emcore_correspondence_enabled(),
         'categories'=>$db->query('SELECT id,title,sort_order,is_active,lock_version FROM emcore_mine_history_categories ORDER BY sort_order,id')->fetchAll()]);
 }
 
@@ -45,6 +47,11 @@ if ($action==='category_create' || $action==='category_update') {
 }
 
 $mineId=emcore_mh_int($_POST['mine_id']??null);emcore_mh_mine($mineId);
+if ($action==='letter_registries' || $action==='letter_search') {
+    emcore_mh_letters_require_ready();
+    $result = $action==='letter_registries' ? emcore_correspondence_registries($actor,$_POST) : emcore_correspondence_search($actor,$_POST);
+    emcore_json(['success'=>true]+$result);
+}
 if ($action==='summary') {
     $s=$db->prepare('SELECT c.id,c.title,c.sort_order,c.is_active,COUNT(h.id) AS record_count FROM emcore_mine_history_categories c JOIN emcore_mine_history h ON h.category_id=c.id AND h.mine_id=? AND h.deleted_at IS NULL GROUP BY c.id ORDER BY c.sort_order,c.id');
     $s->execute([$mineId]);emcore_json(['success'=>true,'data'=>$s->fetchAll(),'mine'=>emcore_mh_mine($mineId)]);
@@ -54,9 +61,12 @@ if ($action==='list') {
     $s=$db->prepare('SELECT h.id FROM emcore_mine_history h WHERE mine_id=? AND category_id=? AND deleted_at IS NULL ORDER BY executed_on_en DESC,created_at DESC,id DESC LIMIT 26 OFFSET '.$offset);
     $s->execute([$mineId,$category]);$rows=$s->fetchAll();$more=count($rows)>25;
     $data=[];foreach (array_slice($rows,0,25) as $r) $data[]=emcore_mh_detail($r['id'],$mineId);
-    emcore_json(['success'=>true,'data'=>$data,'has_more'=>$more,'next_offset'=>$offset+count($data)]);
+    $lettersStatus=emcore_mh_letters_for_records($data,$actor);
+    emcore_json(['success'=>true,'data'=>$data,'has_more'=>$more,'next_offset'=>$offset+count($data),'letters_status'=>$lettersStatus]);
 }
-if ($action==='get') emcore_json(['success'=>true,'data'=>emcore_mh_detail(emcore_mh_int($_POST['id']??null),$mineId)]);
+if ($action==='get') emcore_mh_record_response(emcore_mh_detail(emcore_mh_int($_POST['id']??null),$mineId),$actor);
+
+$letterChanges=in_array($action,['create','update'],true) ? emcore_mh_letter_changes($_POST['letter_changes']??null,$action) : null;
 
 // All writes lock the mine first, matching mine deletion, then the history row.
 // This serializes attachment limits and protects the parent delete/create race.
@@ -68,19 +78,22 @@ try {
         $category=emcore_mh_int($_POST['category_id']??null);
         $description=emcore_mh_text($_POST['description']??null,5000,true);
         list($fa,$en)=emcore_mh_date($_POST['executed_on_fa']??null);
-        $hash=hash('sha256',emcore_audit_json([$mineId,$category,$description,$fa]));
+        $payload=[$mineId,$category,$description,$fa];
+        if ($letterChanges['add']) $payload[]=$letterChanges['add'];
+        $hash=hash('sha256',emcore_audit_json($payload));
         $old=emcore_mh_one('SELECT * FROM emcore_mine_history WHERE created_by_usr_uid=? AND create_request_id=?',[$user['USR_UID'],$request]);
         if ($old) {
             if ($old['create_payload_hash']!==$hash || $old['deleted_at']!==null) throw new EmcoreHttpException(409,'شناسه درخواست قبلاً برای اطلاعات دیگری استفاده شده است');
-            $data=emcore_mh_detail($old['id'],$mineId);$db->commit();emcore_json(['success'=>true,'data'=>$data,'replayed'=>true]);
+            $data=emcore_mh_detail($old['id'],$mineId);$db->commit();emcore_mh_record_response($data,$actor,200,true);
         }
         $c=emcore_mh_one('SELECT * FROM emcore_mine_history_categories WHERE id=? FOR UPDATE',[$category]);
         if (!$c || !(int)$c['is_active']) throw new EmcoreHttpException(422,'یک دستهٔ فعال انتخاب کنید');
         $db->prepare('INSERT INTO emcore_mine_history(mine_id,category_id,description,executed_on_fa,executed_on_en,created_by_usr_uid,updated_by_usr_uid,create_request_id,create_payload_hash) VALUES(?,?,?,?,?,?,?,?,?)')
             ->execute([$mineId,$category,$description,$fa,$en,$user['USR_UID'],$user['USR_UID'],$request,$hash]);
         $id=(int)$db->lastInsertId();
+        emcore_mh_apply_letters($id,$actor,$letterChanges);
         emcore_audit('mines','create','mine_history',$id,null,emcore_mh_record($id,$mineId));
-        $data=emcore_mh_detail($id,$mineId);$db->commit();emcore_json(['success'=>true,'data'=>$data],201);
+        $data=emcore_mh_detail($id,$mineId);$db->commit();emcore_mh_record_response($data,$actor,201);
     }
 
     $id=emcore_mh_int($_POST['id']??null);$before=emcore_mh_record($id,$mineId,true);
@@ -93,13 +106,16 @@ try {
             if (!$c || (!(int)$c['is_active'] && $category!==(int)$before['category_id'])) throw new EmcoreHttpException(422,'یک دستهٔ فعال انتخاب کنید');
             $db->prepare('UPDATE emcore_mine_history SET category_id=?,description=?,executed_on_fa=?,executed_on_en=?,updated_by_usr_uid=?,edited_at=NOW(),lock_version=lock_version+1 WHERE id=?')
                 ->execute([$category,$description,$fa,$en,$user['USR_UID'],$id]);
+            emcore_mh_apply_letters($id,$actor,$letterChanges);
             $after=emcore_mh_record($id,$mineId);
         } else {
             $db->prepare('UPDATE emcore_mine_history SET deleted_at=NOW(),updated_by_usr_uid=?,lock_version=lock_version+1 WHERE id=?')->execute([$user['USR_UID'],$id]);
             $after=emcore_mh_one('SELECT * FROM emcore_mine_history WHERE id=?',[$id]);
         }
         emcore_audit('mines',$action,'mine_history',$id,$before,$after);
-        $data=$action==='update'?emcore_mh_detail($id,$mineId):null;$db->commit();emcore_json(['success'=>true,'data'=>$data]);
+        $data=$action==='update'?emcore_mh_detail($id,$mineId):null;$db->commit();
+        if ($action==='update') emcore_mh_record_response($data,$actor);
+        emcore_json(['success'=>true,'data'=>null]);
     }
 
     if ($action==='upload') {

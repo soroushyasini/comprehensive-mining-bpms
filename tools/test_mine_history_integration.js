@@ -15,6 +15,7 @@ function client(actor){
  },clearToken(){token='';}};
 }
 const pdf=Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF');
+const permitPng=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=','base64');
 function upload(record,name='report.pdf',content=pdf,request=rid(),version=record.lock_version){
  const data=new FormData();for(const [k,v] of Object.entries({mine_id:record.mine_id,id:record.id,lock_version:version,request_id:request}))data.set(k,String(v));
  data.set('file',new Blob([content],{type:'application/pdf'}),name);return data;
@@ -52,11 +53,91 @@ async function checkMineStatuses(admin) {
   check((await call('get', {id})).data.status === 'ابطال', 'stale legacy value cannot overwrite new status');
  }
 }
+async function checkMinePermits(admin, reader) {
+ const path = '/emcore_api/emcore_mine_permits.php';
+ const form = (overrides = {}, filename = 'مجوز.png', content = permitPng) => {
+  const data = new FormData();
+  for (const [key, value] of Object.entries({mine_id:2, permit_type:'exploration_license',
+    cadastre_code:'CAD-۱۲۳', license_number:'P-321', ...overrides})) data.set(key, value);
+  data.set('file', new Blob([content], {type:'image/png'}), filename);
+  return data;
+ };
+ const settings = await reader.call('list', {mine_id:2}, 200, path);
+ check(!settings.can_create && settings.storage_ready && !settings.data.length, 'reader sees an empty permit list with no upload permission');
+ await reader.call('upload', form(), 403, path);
+ await client('outsider').call('list', {mine_id:2}, 403, path);
+ await client('admin').call('upload', form(), 403, path);
+ await admin.call('upload', form({permit_type:'unsupported'}), 422, path);
+ await admin.call('upload', form({cadastre_code:''}), 422, path);
+ await admin.call('upload', form({license_number:''}), 422, path);
+ await admin.call('upload', form({}, 'permit.pdf', pdf), 422, path);
+ await admin.call('upload', form({}, 'permit.png', pdf), 422, path);
+ let id;
+ for (const permit_type of ['exploration_license','discovery_certificate','exploitation_license']) {
+  ({id} = await admin.call('upload', form({permit_type}), 201, path));
+  const replay = await admin.call('upload', form({permit_type}), 200, path);
+  check(replay.id === id && replay.replayed, 'retrying the same upload returns the original permit');
+ }
+ const {data} = await reader.call('list', {mine_id:2}, 200, path);
+ check(data.length === 3 && data.every(row => row.license_number === 'P-321' && row.cadastre_code === 'CAD-۱۲۳' && !row.storage_path), 'all three document types retain their own metadata');
+ await reader.call('image', {mine_id:1,id}, 404, path);
+ check((await reader.call('image', {mine_id:2,id}, 200, path)).includes('PNG'), 'authorized user can open the image');
+ await admin.call('delete', {id:2}, 409, '/emcore_api/emcore_mines.php');
+ await admin.call('', {enabled:1}, 200, '/fixture/audit-failure');
+ try { await admin.call('upload', form({license_number:'rollback'}), 500, path); }
+ finally { await admin.call('', {enabled:0}, 200, '/fixture/audit-failure'); }
+ check((await reader.call('list', {mine_id:2}, 200, path)).data.length === 3, 'a failed audit rolls back the permit');
+}
+async function checkHistoryLetters(admin, reader, editor, creator) {
+ const mine_id = 7;
+ const letter_changes = (add = [], remove = []) => JSON.stringify({add, remove});
+ const payload = {mine_id, category_id:1, description:'سابقهٔ مرتبط با نامه', executed_on_fa:'۱۴۰۵/۰۷/۱۲', request_id:rid()};
+ const changes = {...payload, letter_changes:letter_changes(['879','880','879'])};
+ const offices = await reader.call('letter_registries',{mine_id,term:'نمونه'});
+ check(offices.items.length===2, 'mine-history reader can find registries');
+ const search = await reader.call('letter_search',{mine_id,registry_id:'11',term:'12'});
+ check(search.items.length===1 && search.items[0].id==='879','search excludes inaccessible letters');
+ await client('outsider').call('letter_search',{mine_id,registry_id:'11',term:''},403);
+ await reader.call('create',changes,403);
+ const created = (await creator.call('create',changes,201)).data;
+ const replay = await creator.call('create',{...payload,letter_changes:letter_changes(['880','879'])});
+ check(replay.replayed && replay.data.id===created.id && replay.data.letters.length===2,'retry deduplicates selected letters regardless of order');
+ await creator.call('create',{...payload,letter_changes:letter_changes(['881'])},409);
+ const read = await reader.call('get',{mine_id,id:created.id});
+ check(read.data.letters.length===1 && read.data.letters[0].letter_id==='879','get checks live access before exposing metadata');
+ const listed = await reader.call('list',{mine_id,category_id:1});
+ check(listed.data[0].letters.length===1 && !JSON.stringify(listed).includes('دسترسی محدود'),'list omits restricted letters and metadata');
+ const linked = created.letters.find(row=>row.letter_id==='879');
+ const update = {...payload,id:created.id,lock_version:created.lock_version,description:'سابقهٔ ویرایش‌شده'};
+ await reader.call('update',{...update,letter_changes:letter_changes(['881'])},403);
+ await editor.call('update',{...update,letter_changes:letter_changes([], [{id:linked.id,reason:''}])},422);
+ await editor.call('update',{...update,letter_changes:letter_changes(['999'])},404);
+ const other = (await admin.call('create',{...payload,request_id:rid()},201)).data;
+ await editor.call('update',{...update,id:other.id,lock_version:other.lock_version,letter_changes:letter_changes([], [{id:linked.id,reason:'سابقهٔ دیگر'}])},404);
+ let current = (await editor.call('update',{...update,letter_changes:letter_changes(['881'], [{id:linked.id,reason:'نامهٔ جایگزین'}])})).data;
+ check(current.letters.map(row=>row.letter_id).sort().join(',')==='880,881','edit applies additions and authorized removals together');
+ await editor.call('update',{...update,letter_changes:letter_changes(['879'])},409);
+ current = (await editor.call('update',{...update,lock_version:current.lock_version,letter_changes:letter_changes(['879'])})).data;
+ check(current.letters.find(row=>row.letter_id==='879').id===linked.id,'relink reactivates the original link');
+
+ const failure='/fixture/letters-failure';
+ await admin.call('',{enabled:1},200,failure);
+ try {
+  const offline = await reader.call('get',{mine_id,id:created.id});
+  check(offline.letters_status==='unavailable' && offline.data.letters.length===0 && offline.data.description===update.description,
+   'correspondence outage preserves history and hides unavailable metadata');
+  await editor.call('update',{...update,lock_version:current.lock_version,description:'نباید ذخیره شود',letter_changes:letter_changes(['879'])},503);
+  current=(await editor.call('update',{...update,lock_version:current.lock_version})).data;
+ } finally { await admin.call('',{enabled:0},200,failure); }
+ check((await admin.call('get',{mine_id,id:current.id})).data.letters.length===3,'editing the text while offline preserves all links');
+}
 (async()=>{
  const admin=client('admin'),reader=client('reader'),creator=client('creator'),editor=client('editor'),deleter=client('deleter');
  const settings=await admin.call('lookups');check(settings.storage_ready,'private storage ready');check(settings.categories.length===3,'idempotent category seeds');
  await checkMineStatuses(admin);
+ await checkMinePermits(admin, reader);
  for(const c of [reader,creator,editor,deleter])await c.call('lookups');
+ await checkHistoryLetters(admin,reader,editor,creator);
  for(const name of ['outsider','no_read'])await client(name).call('lookups',{},403);
  for(const name of ['inactive','anonymous'])await client(name).call('lookups',{},401);
  const noCsrf=client('admin');await noCsrf.call('create',{mine_id:1},403);

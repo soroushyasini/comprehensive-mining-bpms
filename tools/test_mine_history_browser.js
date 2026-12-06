@@ -2,6 +2,67 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{createRequire}=require('node:module');
 let playwright;try{playwright=require('playwright');}catch{playwright=createRequire(path.join(process.env.EMCORE_TEST_NODE_MODULES||path.join(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules'),'package.json'))('playwright');}
 let checks=0;function check(value,message){assert.ok(value,message);checks++;}
+async function checkHistoryLetters(context) {
+ const page=await context.newPage();
+ try {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('http://127.0.0.1:33388/panel');
+  await page.locator('.mh-history-trigger[data-mine-id="7"]').click();
+  await page.getByRole('button',{name:'ثبت سابقه جدید',exact:true}).click();
+  const editor=page.locator('#mh-editor');
+  await editor.getByLabel('دسته‌بندی *',{exact:true}).selectOption('1');
+  await editor.getByLabel('شرح *',{exact:true}).fill('آزمون مرورگری مکاتبات سابقه');
+  const registry=editor.getByRole('combobox',{name:'دبیرخانه',exact:true});
+  const number=editor.getByRole('combobox',{name:'شمارهٔ نامه',exact:true});
+  check(await number.isDisabled(),'letter number waits for registry selection');
+  await registry.fill('نمونه');
+  await editor.getByRole('option',{name:'دبیرخانهٔ نمونهٔ الف',exact:true}).click();
+  await number.fill('120');
+  const suggested=editor.getByRole('option',{name:/IN-120.*پاسخ ناظر نمونه/});
+  await suggested.waitFor();
+  await number.press('ArrowDown');
+  await number.press('Enter');
+  await editor.locator('.mh-letter-list').getByText('IN-120',{exact:true}).waitFor();
+  await number.fill('121');
+  await editor.getByRole('option',{name:/IN-121/}).click();
+  check(await editor.locator('.mh-letter-list li').count()===2,'two picked letters remain on the same form');
+  await editor.getByRole('button',{name:'ذخیره',exact:true}).click();
+  const record=page.locator('.mh-entry').filter({hasText:'آزمون مرورگری مکاتبات سابقه'});
+  const letters=record.locator('.mh-entry-content .mh-entry-letters');
+  await letters.getByText('IN-121',{exact:true}).waitFor();
+  check(await letters.getByText('پاسخ ناظر نمونه',{exact:true}).isVisible(),'linked metadata appears below the record description');
+  await record.getByRole('button',{name:'ویرایش',exact:true}).click();
+  const first=editor.locator('.mh-letter-list li').filter({hasText:'IN-120'});
+  await first.getByRole('button',{name:'برداشتن پیوند',exact:true}).click();
+  await editor.getByRole('button',{name:'ذخیره',exact:true}).click();
+  await editor.getByText('دلیل برداشتن پیوند نامه را وارد کنید.',{exact:true}).waitFor();
+  await first.getByLabel('دلیل برداشتن پیوند').fill('نامه با سابقه ارتباط نداشت');
+  await editor.getByRole('button',{name:'ذخیره',exact:true}).click();
+  await letters.getByText('IN-121',{exact:true}).waitFor();
+  check(await letters.getByText('IN-120',{exact:true}).count()===0,'removed link disappears after saving the edit');
+ } finally { await page.close(); }
+}
+async function checkMinePermits(page) {
+ const mine = page.getByRole('row').filter({hasText:'تپه سیاه شمالی'});
+ await mine.getByRole('button',{name:'مجوزها',exact:true}).click();
+ const modal = page.getByRole('dialog',{name:/مجوزها.*تپه سیاه شمالی/});
+ await modal.getByText('هنوز تصویری برای این معدن ثبت نشده است.').waitFor();
+ await modal.getByLabel('نوع مجوز').selectOption('discovery_certificate');
+ await modal.getByLabel('کد کاداستر').fill('CAD-55');
+ await modal.getByLabel('شماره پروانه').fill('LIC-67');
+ const buffer = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=','base64');
+ await modal.getByLabel('تصویر مجوز',{exact:true}).setInputFiles({name:'permit.png',mimeType:'image/png',buffer});
+ await modal.getByRole('button',{name:'بارگذاری تصویر'}).click();
+ await modal.getByText('تصویر مجوز ثبت شد.').waitFor();
+ await modal.getByText('LIC-67',{exact:true}).waitFor();
+ const popup = page.waitForEvent('popup');
+ await modal.getByRole('button',{name:'نمایش تصویر permit.png'}).click();
+ const image = await popup;
+ await image.locator('img').waitFor();
+ check(await image.locator('img').evaluate(img=>img.naturalWidth === 1), 'permit preview streams the uploaded image');
+ await image.close();
+ await modal.getByRole('button',{name:'بستن',exact:true}).click();
+}
 async function checkMineFiltersAndForm(page) {
  const table = page.locator('#tableContainer');
  const search = page.getByPlaceholder('جستجو در نام معدن، کانی یا طرف مرتبط...');
@@ -67,10 +128,15 @@ async function checkMineFiltersAndForm(page) {
  const browser=await playwright.chromium.launch({headless:true,channel});
  try{
   const context=await browser.newContext({viewport:{width:1440,height:1000},extraHTTPHeaders:{'X-MH-Fixture-Actor':'admin'},acceptDownloads:true});
+  await checkHistoryLetters(context);
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.goto('http://127.0.0.1:33388/panel');await page.locator('.mh-history-trigger[data-mine-id="1"]').waitFor();
   await checkMineFiltersAndForm(page);
+  await checkMinePermits(page);
   await page.evaluate(()=>{const host=document.createElement('form');host.id='pm-case-form';document.body.prepend(host);for(const node of [...document.body.children])if(node!==host)host.append(node);window.__submits=0;host.addEventListener('submit',e=>{e.preventDefault();window.__submits++;});});
+  const search = page.getByRole('searchbox', {name: 'جست‌وجو'});
+  await search.press('Enter');
+  check(await page.evaluate(()=>window.__submits===0),'live search does not submit the ProcessMaker form');
   await page.locator('.mh-history-trigger[data-mine-id="1"]').click();await page.locator('.mh-entry').first().waitFor();
   check((await page.locator('#mh-view-title').textContent()).includes('تپه سیاه شمالی'),'viewer identifies mine');
   check(await page.locator('.mh-entry').count()===25,'first category paginates at 25');
@@ -123,13 +189,49 @@ async function checkMineFiltersAndForm(page) {
   const readerMine = mobile.locator('#tableContainer').getByRole('row').filter({hasText: 'تپه سیاه شمالی'});
   check(await readerMine.isVisible() && await readerMine.getByRole('button', {name: /ویرایش|حذف/}).count() === 0,
     'filtered redraw does not expose edit or delete to readers');
+  check(await mobile.locator('#tableContainer').evaluate(e=>e.scrollWidth<=e.clientWidth), 'mine list fits narrow panels without horizontal scrolling');
+  await readerMine.getByRole('button',{name:'مجوزها',exact:true}).click();
+  const readerPermits = mobile.getByRole('dialog',{name:/مجوزها/});
+  await readerPermits.getByText('LIC-67',{exact:true}).waitFor();
+  check(await readerPermits.getByRole('button',{name:'بارگذاری تصویر'}).count()===0, 'read-only users see permit metadata without upload actions');
+  await readerPermits.getByRole('button',{name:'بستن',exact:true}).click();
   await readerMine.getByRole('button', {name: 'سوابق', exact: true}).click();await mobile.locator('.mh-entry').first().waitFor();
   check(await mobile.getByRole('button',{name:'ثبت سابقه جدید',exact:true}).isHidden(),'reader cannot create');
   check(await mobile.locator('#mh-view').getByRole('button',{name:'ویرایش',exact:true}).count()===0 && await mobile.locator('#mh-view').getByRole('button',{name:'حذف',exact:true}).count()===0,'reader sees no mutation actions');
   check(await mobile.locator('#mh-view .ec-dialog').evaluate(e=>e.getBoundingClientRect().right<=innerWidth && e.getBoundingClientRect().left>=0),'mobile modal fits viewport');
   await mobile.keyboard.press('Tab');check(await mobile.locator('#mh-view').evaluate(e=>e.contains(document.activeElement)),'keyboard focus trapped in modal');
   const creatorContext=await browser.newContext({extraHTTPHeaders:{'X-MH-Fixture-Actor':'creator'}}),creatorPage=await creatorContext.newPage();creatorPage.on('pageerror',e=>errors.push(e.message));
-  await creatorPage.goto('http://127.0.0.1:33388/panel');await creatorPage.locator('.mh-history-trigger[data-mine-id="2"]').click();
+  await creatorPage.setViewportSize({width:320,height:680});
+  await creatorPage.goto('http://127.0.0.1:33388/panel');
+  await creatorPage.locator('.mh-history-trigger[data-mine-id="2"]').waitFor();
+  const addMine = creatorPage.getByRole('button', {name:'افزودن معدن', exact:true});
+  await addMine.click();
+  const mineForm = creatorPage.getByRole('dialog', {name:'افزودن معدن'});
+  check(await mineForm.evaluate(e=>e.getBoundingClientRect().right<=innerWidth && e.getBoundingClientRect().left>=0),
+    'mine editor fits a 320px viewport');
+  check(await mineForm.getByRole('button', {name:'ذخیره', exact:true}).evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight),
+    'save remains visible in the narrow mine editor');
+  const calendarTriggers = mineForm.getByRole('button',{name:/^تقویم /});
+  check(await calendarTriggers.count()===3, 'all three editable Jalali fields have calendar triggers');
+  check(await calendarTriggers.evaluateAll(triggers=>triggers.every(trigger=>{
+    const icon=trigger.getBoundingClientRect(), input=trigger.parentElement.querySelector('input').getBoundingClientRect();
+    return icon.left>=input.left && Math.abs(icon.right-input.right)<2;
+  })), 'the trigger stays inside the right edge of each date input');
+  const validity = mineForm.getByLabel('اعتبار پروانه (شمسی)',{exact:true});
+  await validity.fill('۱۴۰۵/۰۷/۱۲');
+  await mineForm.getByRole('button',{name:'تقویم اعتبار پروانه (شمسی)'}).click();
+  await mineForm.getByRole('gridcell',{name:'۱۴۰۵/۰۷/۱۲',exact:true}).click();
+  check(await validity.inputValue()==='۱۴۰۵/۰۷/۱۲' &&
+    await mineForm.getByLabel(/اعتبار پروانه \(میلادی/).inputValue()==='2026-10-04', 'Jalali calendar selection updates the Gregorian preview');
+  await mineForm.getByRole('button',{name:'تقویم اعتبار پروانه (شمسی)'}).click();
+  await creatorPage.keyboard.press('Escape');
+  check(await mineForm.isVisible() && await mineForm.getByRole('dialog',{name:'انتخاب تاریخ شمسی'}).isHidden(),
+    'Escape closes the calendar before closing the editor');
+  await creatorPage.keyboard.press('Escape');
+  await mineForm.waitFor({state:'hidden'});
+  check(await addMine.evaluate(e=>e===document.activeElement), 'closing the mine editor returns focus to its button');
+  await creatorPage.setViewportSize({width:1280,height:800});
+  await creatorPage.locator('.mh-history-trigger[data-mine-id="2"]').click();
   await creatorPage.getByRole('button',{name:'ثبت سابقه جدید',exact:true}).click();await creatorPage.locator('#mh-editor').waitFor({state:'visible'});
   await creatorPage.locator('#mh-category').selectOption('2');await creatorPage.locator('#mh-description').fill('سابقهٔ کاربر ثبت‌کننده');
   await creatorPage.locator('#mh-date').fill('۱۴۰۴/۱۲/۳۰');await creatorPage.getByRole('button',{name:'ذخیره',exact:true}).click();

@@ -48,7 +48,7 @@ if ($path==='/fixture-jquery.js') {
     readfile(getenv('EMCORE_FIXTURE_JQUERY'));
     exit;
 }
-if (preg_match('~^/emcore_assets/((?:emcore-ui|contracts)\.(js|css)|fonts/Vazirmatn-(Regular|Medium|SemiBold|Bold)\.ttf)$~',$path)) {
+if (preg_match('~^/emcore_assets/((?:emcore-ui|contracts|correspondence-picker)\.(js|css)|fonts/Vazirmatn-(Regular|Medium|SemiBold|Bold)\.ttf)$~',$path)) {
     $extension=pathinfo($path,PATHINFO_EXTENSION);
     header('Content-Type: '.($extension==='css'?'text/css':($extension==='ttf'?'font/ttf':'application/javascript')));
     readfile($repo.$path);
