@@ -1117,9 +1117,53 @@
             statementId=result.data.id;
         }));
     }
+    let correspondencePickerLoad;
+    function loadCorrespondencePicker() {
+        if(correspondencePickerLoad)return correspondencePickerLoad;
+        const stylesheet='/emcore_assets/correspondence-picker.css?v=1';
+        if(!document.querySelector('link[href="'+stylesheet+'"]')) {
+            const link=document.createElement('link');
+            link.rel='stylesheet';
+            link.href=stylesheet;
+            document.head.appendChild(link);
+        }
+        correspondencePickerLoad=new Promise((resolve,reject)=>{
+            const script=document.createElement('script');
+            script.src='/emcore_assets/correspondence-picker.js?v=1';
+            const failed=()=>{
+                script.remove();
+                reject(new Error('انتخاب‌گر مکاتبات بارگیری نشد.'));
+            };
+            script.onload=()=>{
+                const picker=window.EmcoreCorrespondencePicker;
+                if(typeof picker?.create==='function')resolve(picker);
+                else failed();
+            };
+            script.onerror=failed;
+            document.head.appendChild(script);
+        }).catch(error=>{
+            correspondencePickerLoad=null;
+            throw error;
+        });
+        return correspondencePickerLoad;
+    }
     function letterPicker(id,select) {
-        const fetch=(action,fields)=>get(action,{contract_id:id,...fields}).then(result=>result.items);
-        return window.EmcoreCorrespondencePicker.create(fetch,select,errorText).host;
+        const fetchRows=(action,fields)=>get(action,{contract_id:id,...fields}).then(result=>result.items);
+        const picker=window.EmcoreCorrespondencePicker;
+        if(typeof picker?.create==='function')return picker.create(fetchRows,select,errorText).host;
+        const host=$('<div>');
+        const load=async()=>{
+            host.empty().append(paragraph('در حال بارگیری انتخاب‌گر مکاتبات…').attr('role','status'));
+            try {
+                const loaded=await loadCorrespondencePicker();
+                host.empty().append(loaded.create(fetchRows,select,errorText).host);
+            } catch (_) {
+                host.empty().append(paragraph('انتخاب‌گر مکاتبات بارگیری نشد. دوباره تلاش کنید. اگر خطا ادامه داشت، فایل‌های پنل قراردادها را به‌روزرسانی کنید.').attr('role','alert'),
+                    button('تلاش دوباره',load));
+            }
+        };
+        load();
+        return host;
     }
     function letterEditor(id,trigger) {
         openDialog('پیوند نامه از مکاتبات',trigger);

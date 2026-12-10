@@ -240,6 +240,42 @@ const pdf=Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF');
   await expect(btn('ادامهٔ بازبینی آرشیو')).toHaveCount(0);
   assert.equal(await page.evaluate(()=>window.hostSubmissions),0);
   assert.deepEqual(errors,[]);
+  const staleContext=await browser.newContext();
+  const stalePage=await staleContext.newPage();
+  const staleErrors=[];
+  stalePage.on('pageerror',error=>staleErrors.push(error.message));
+  let pickerRequests=0;
+  await stalePage.route('**/panel',async route=>{
+   const response=await route.fetch();
+   const body=(await response.text()).replace(/<(?:script|link) [^>]*correspondence-picker[^>]*>(?:<\/script>)?/g,'');
+   await route.fulfill({response,body});
+  });
+  await stalePage.route('**/correspondence-picker.js*',route=>
+   ++pickerRequests===1 ? route.abort('failed') : route.continue());
+  await stalePage.goto(origin+'/panel');
+  await stalePage.getByRole('searchbox',{name:'جست‌وجوی قراردادها'}).fill(number);
+  const staleRow=stalePage.locator('.ct-contract-row').filter({
+   has:stalePage.getByRole('button',{name:'پروندهٔ آزمایش '+number+' <img src=x onerror=alert(1)>',exact:true})
+  });
+  await expect(staleRow).toHaveCount(1);
+  await staleRow.getByRole('button',{name:'مشاهده',exact:true}).click();
+  await stalePage.getByRole('tab',{name:'مکاتبات',exact:true}).click();
+  assert.equal(await stalePage.evaluate(()=>Boolean(window.EmcoreCorrespondencePicker)),false);
+  await stalePage.getByRole('button',{name:'پیوند نامه',exact:true}).click();
+  const staleDialog=stalePage.getByRole('dialog',{name:'پیوند نامه از مکاتبات'});
+  await expect(staleDialog.getByRole('alert').filter({hasText:'انتخاب‌گر مکاتبات بارگیری نشد'})).toBeVisible();
+  await staleDialog.getByRole('button',{name:'تلاش دوباره',exact:true}).click();
+  await staleDialog.getByRole('combobox',{name:'دبیرخانه',exact:true}).fill('نمونه');
+  await staleDialog.getByRole('option',{name:'دبیرخانهٔ نمونهٔ الف',exact:true}).click();
+  await staleDialog.getByRole('combobox',{name:'شمارهٔ نامه',exact:true}).fill('121');
+  await staleDialog.getByRole('option',{name:/IN-121/}).click();
+  await staleDialog.getByRole('button',{name:'ذخیره',exact:true}).click();
+  await expect(stalePage.getByRole('row').filter({hasText:'IN-121'})).toBeVisible();
+  assert.equal(pickerRequests,2);
+  await expect(stalePage.locator('link[href*="correspondence-picker.css"]')).toHaveCount(1);
+  assert.deepEqual(staleErrors,[]);
+  await staleContext.close();
+  console.log('Correspondence picker passed with an old panel and a temporary script failure.');
   console.log('Project archive browser passed: contextual shortcuts, correspondence tab, linked child, keyboard tabs, statements, import shortcut, and mobile.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
