@@ -126,7 +126,9 @@ function ct_document_write($action,$input,$contract,$file,&$stored)
         $values = ['contract_id'=>$id,'title'=>ct_text($input['title'] ?? null,250,true),
             'role_code'=>ct_enum($input['role_code'] ?? null,['main','draft','amendment','attachment','payment','guarantee','correspondence','identity','minutes','report','reference','other']),
             'signature_status'=>ct_enum($input['signature_status'] ?? null,['unknown','unsigned','partial','signed'],'unknown')];
-        return $before ? ct_change('documents',$before,$values,$id,$action) : ct_create_record('documents',$values,$id);
+        $doc=$before ? ct_change('documents',$before,$values,$id,$action) : ct_create_record('documents',$values,$id);
+        if (array_key_exists('document_date_fa',$input)) ct_document_save_date($doc,$id,$input['document_date_fa']);
+        return $doc;
     }
     $doc = ct_row('documents',ct_id($input['document_id'] ?? null),$id,true);
     ct_version($doc,$input['lock_version'] ?? null);

@@ -22,7 +22,8 @@ if (PHP_SAPI==='cli') {
     foreach ($actors as $name=>$uid) $db->prepare('INSERT INTO USERS VALUES(?,?,?,?,?,?)')->execute([$uid,$name,$name,'آزمایشی','OPERATOR','ACTIVE']);
     foreach (['001_emcore_authorization.sql','002_emcore_audit_log.sql','024_emcore_contracts.sql','024_emcore_contracts.sql',
         '025_emcore_contract_history_files.sql','025_emcore_contract_history_files.sql',
-        '030_emcore_contract_project_archive.sql','030_emcore_contract_project_archive.sql'] as $file) {
+        '030_emcore_contract_project_archive.sql','030_emcore_contract_project_archive.sql',
+        '034_emcore_contract_document_info.sql','034_emcore_contract_document_info.sql'] as $file) {
         $db->exec(file_get_contents($repo.'/database/migrations/'.$file));
     }
     if ($db->query("SELECT COUNT(*) FROM emcore_user_permissions WHERE module_key='contracts'")->fetchColumn()!=0) throw new RuntimeException('Unexpected permission grant');

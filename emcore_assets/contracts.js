@@ -20,6 +20,8 @@
     let lastListFocus = null, storageReady=false, historyCategory=null, dialogEpoch=0, pendingUploads=null;
     let reminderMode='open',reminderFilters={state:'open'};
     let importInProgress=false;
+    let documentFilterCase=null, documentFilters={}, focusedLetter=null;
+    const documentRoles='main draft amendment report minutes correspondence guarantee payment attachment identity reference other';
     let statementId=null;
     const status = {
         unknown:'نامشخص', draft:'پیش‌نویس', awaiting_signature:'در انتظار امضا', active:'فعال', suspended:'تعلیق‌شده',
@@ -291,6 +293,7 @@
         form.remove();
     }
     function navigate(page,id,section=null,statement=null) {
+        focusedLetter=null;
         if (page === 'case' && String(caseId) !== String(id)){tab = 'documents';historyCategory=null;}
         if(section)tab=section;
         statementId=statement;
@@ -300,6 +303,7 @@
         return render(0,0,true);
     }
     async function openCaseSection(section) {
+        if(section==='letters')focusedLetter=null;
         const openingId=caseId;
         tab=section;
         statementId=null;
@@ -766,34 +770,93 @@
             try {await api('upload',payload,file);}catch(error){if(error.status===422){payload=null;file=null;}else form.find('input,textarea').prop('disabled',true);throw error;}
         },'افزودن نسخه'));
     }
-    async function documentsView(target,offset=0) {
-        const result=await get('document_list',{contract_id:caseId,offset});
-        const specs=[['title','text',[],true],['role_code','select',opts('main draft amendment attachment payment guarantee correspondence identity minutes report reference other'),true],['signature_status','select',opts('unknown unsigned partial signed'),true]];
+    function viewLibraryDocument(doc,trigger) {
+        const previewable=doc.display_version_id&&/^(application\/pdf|image\/)/.test(doc.mime_type);
+        return previewable ? showFile(doc,{id:doc.display_version_id,mime_type:doc.mime_type},trigger) : versionDialog(doc,trigger);
+    }
+    function libraryDocumentRow(doc,specs,id) {
+        const title=$('<div class="ct-library-title">').append($('<h3>').append(
+            button(doc.title,t=>viewLibraryDocument(doc,t),'ct-text-link').attr('dir','auto')),
+            Number(doc.version_count)>1 && $('<small>').text(UI.persianDigits(doc.version_count)+' نسخه'),
+            !doc.display_version_id && $('<small>').text(Number(doc.version_count)?'نسخهٔ جاری انتخاب نشده':'بدون اسکن'));
+        if(doc.letter) title.append(button('نامهٔ '+UI.persianDigits(doc.letter.registry_number),async()=>{
+            focusedLetter=doc.letter.id;
+            tab='letters';
+            await render(0,0,true);
+        },'ct-text-link ct-library-letter'));
+        const controls=toolbar(
+            caps.can_update&&lookups.automation_enabled&&button(doc.letter?'تغییر پیوند نامه':'پیوند نامه',t=>documentLetterEditor(doc,id,t),'ct-soft'),
+            doc.display_version_id&&iconButton('دریافت',()=>transfer('download',{contract_id:id,document_id:doc.id,version_id:doc.display_version_id}),'download'),
+            menu('بیشتر',[
+                ['نسخه‌ها ('+UI.persianDigits(doc.version_count)+')',t=>versionDialog(doc,t)],
+                caps.can_update&&storageReady&&['نسخهٔ جدید',t=>uploadDialog(doc,t)],
+                caps.can_update&&['ویرایش',t=>editor('ویرایش مدرک',specs,doc,'document_update',entityParams(doc),t)]
+            ]));
+        return $('<article class="ct-library-row">').append(title,bidi(doc.effective_date_fa?UI.persianDigits(doc.effective_date_fa):null),controls);
+    }
+    async function documentsView(target) {
+        const id=caseId;
+        if(documentFilterCase!==id){documentFilterCase=id;documentFilters={};}
+        const filtersForm=fieldsForm([['search','search',[],false,'جست‌وجوی مدارک'],
+            ['role_code','select',opts(documentRoles),false,'نوع مدرک']],documentFilters);
+        const specs=[['title','text',[],true],['role_code','select',opts(documentRoles),true],
+            ['signature_status','select',opts('unknown unsigned partial signed'),true],['document_date_fa','date',[],false,'تاریخ مدرک']];
         target.append(sectionHead('مدارک پرونده',toolbar(caps.can_update&&iconButton('افزودن مدارک',addDocuments,'plus','ec-primary').prop('disabled',!storageReady),
             iconButton('الحاقیه‌ها',()=>openCaseSection('amendments'),'file','ct-soft'),
             caps.can_update&&menu('گزینه‌های مدارک',[
                 ['ثبت مشخصات مدرک بدون فایل',t=>editor('ثبت مدرک بدون فایل',specs,{role_code:'main',signature_status:'unknown'},'document_create',{contract_id:caseId},t)]
             ]))));
         if(!storageReady)target.append(paragraph('مخزن فایل در دسترس نیست؛ مشاهدهٔ مشخصات و ثبت بدون فایل همچنان ممکن است.').addClass('ct-note'));
-        const grid=$('<div class="ct-document-grid">');
-        for(const doc of result.items){
-            const current=doc.display_version_id?{id:doc.display_version_id,mime_type:doc.mime_type}:null;
-            const view=trigger=>current?showFile(doc,current,trigger):versionDialog(doc,trigger);
-            const art=button('',view,'ct-doc-preview').attr('aria-label','پیش‌نمایش '+doc.title).append(
-                $('<span class="ct-paper" aria-hidden="true">').append($('<b>').text(value(doc.role_code,true)),$('<i>'),$('<i>'),$('<i>'),$('<i>')),
-                $('<span class="ct-preview-label">').append(icon('eye'),document.createTextNode('مشاهدهٔ مدرک')));
-            const card=$('<article class="ct-document">').append($('<div class="ct-doc-heading">').append($('<div class="ct-doc-icon">').append(icon('file')),
-                $('<div>').append($('<h3>').text(doc.title),paragraph(value(doc.role_code,true)).addClass('ct-field-note'))));
-            card.append(art,paragraph(current?doc.original_filename:Number(doc.version_count)?'نسخهٔ قابل نمایش انتخاب نشده':'اسکن دریافت نشده').attr('dir','auto').addClass('ct-filename'),
-                toolbar(button(current?'مشاهده':'نسخه‌ها',view),current&&iconButton('دریافت',()=>transfer('download',{contract_id:caseId,document_id:doc.id,version_id:current.id}),'download')).addClass('ct-doc-primary'),
-                $('<div class="ct-doc-footer">').append(button('نسخه‌ها ('+UI.persianDigits(doc.version_count)+')',t=>versionDialog(doc,t),'ct-text-link'),
-                    caps.can_update&&button('نسخهٔ جدید',t=>uploadDialog(doc,t),'ct-text-link').prop('disabled',!storageReady),
-                    caps.can_update&&button('ویرایش',t=>editor('ویرایش مدرک',specs,doc,'document_update',entityParams(doc),t),'ct-text-link')));
-            grid.append(card);
-        }
-        target.append(result.items.length?grid:emptyState('هنوز مدرکی اضافه نشده است.','فایل قرارداد و مدارک مرتبط را با «افزودن مدارک» ثبت کنید.'));
-        pager(target,offset,result.more,position=>render(position));
-        target.append(paragraph('هر فایل در «افزودن مدارک» یک مدرک مستقل است؛ «نسخهٔ جدید» برای اسکن تازهٔ همان مدرک است.').addClass('ct-library-note'));
+        const results=$('<div class="ct-library-results">');
+        const count=$('<p class="ct-field-note" role="status">');
+        filtersForm.find('[name=search]').attr({placeholder:'عنوان، نام فایل یا تاریخ مدرک',maxlength:250});
+        filtersForm.find('[name=role_code] option').first().text('همهٔ نوع‌ها');
+        const paint=(data,query)=>{
+            count.text(UI.persianDigits(data.matched)+' از '+UI.persianDigits(data.total)+' مدرک');
+            results.empty();
+            if(!data.matched)results.append(emptyState(data.total?'مدرکی با این جست‌وجو پیدا نشد.':'هنوز مدرکی اضافه نشده است.'));
+            data.groups.forEach((group,index)=>{
+                const list=$('<div>').append(group.items.map(doc=>libraryDocumentRow(doc,specs,id)));
+                const more=button('نمایش مدارک بیشتر',async trigger=>{
+                    $(trigger).prop('disabled',true);
+                    try {
+                        const next=await get('document_library',{contract_id:id,...query,group:group.role_code,offset:list.children().length});
+                        const page=next.groups[0];
+                        if(page)list.append(page.items.map(doc=>libraryDocumentRow(doc,specs,id)));
+                        $(trigger).prop('hidden',!page?.more);
+                    } finally {$(trigger).prop('disabled',false);}
+                },'ct-text-link').prop('hidden',!group.more);
+                const columns=$('<div class="ct-library-columns" aria-hidden="true">').append(
+                    $('<span>').text('عنوان'),$('<span>').text(group.role_code==='report'?'تاریخ گزارش':'تاریخ مدرک'),$('<span>').text('عملیات'));
+                results.append(disclosure(value(group.role_code,true)+' · '+UI.persianDigits(group.total),[columns,list,more],
+                    Boolean(query.search||query.role_code||data.matched<=8||index===0)).addClass('ct-library-group'));
+            });
+        };
+        let revision=0,timer;
+        const search=async()=>{
+            const current=++revision;
+            const query=readForm(filtersForm);
+            documentFilters=query;
+            try {
+                const data=await get('document_library',{contract_id:id,...query});
+                if(current===revision&&document.contains(filtersForm[0]))paint(data,query);
+            } catch(error) {
+                if(current===revision&&document.contains(filtersForm[0]))message(errorText(error),true);
+            }
+        };
+        filtersForm.on('submit',event=>{event.preventDefault();event.stopPropagation();clearTimeout(timer);search();});
+        filtersForm.find('[name=role_code]').on('change',()=>{clearTimeout(timer);search();});
+        filtersForm.find('[name=search]').on('input',()=>{
+            revision++;
+            clearTimeout(timer);
+            timer=setTimeout(()=>{if(document.contains(filtersForm[0]))search();},250);
+        });
+        filtersForm.append(toolbar(button('پاک کردن فیلترها',()=>{
+            filtersForm.find('[name]').val('');clearTimeout(timer);return search();
+        },'ct-text-link')));
+        target.append(filtersForm,count,results);
+        const query=documentFilters;
+        paint(await get('document_library',{contract_id:id,...query}),query);
     }
     async function actionEditor(row,trigger) {
         const documents=await getChoices('document_list',{contract_id:caseId});
@@ -1181,6 +1244,101 @@
         }));
         box.append(form);
     }
+    function letterOrganizationPicker(id) {
+        const host=$('<div class="ct-field">').append($('<span>').text('سازمان'));
+        const picker=new UI.ParticipantPicker(host,{
+            label:'سازمان', allowExternal:false, multiple:false,
+            search:term=>api('letter_organizations',{contract_id:id,term}).then(response=>({
+                data:response.data.items.map(org=>({person_key:'organization:'+org.id,organization_id:org.id,name_snapshot:org.name}))
+            }))
+        });
+        widgets.push(picker);
+        return {host, picker};
+    }
+    function letterDisplayDate(date) {
+        return /^\d{4}-\d{2}-\d{2}$/.test(date)&&date>'0000-00-00' ? UI.todayFromGregorian(date) : '';
+    }
+    function letterSearchResult(letter,select) {
+        const types={import:'نامهٔ ورودی',export:'نامهٔ خروجی',internal:'نامهٔ داخلی'};
+        const facts=[
+            ['نوع نامه',types[letter.type]],['وضعیت',{'0':'جاری','1':'اتمام'}[letter.status]],
+            ['برچسب',letter.tag],['تاریخ نامهٔ ورودی',letterDisplayDate(letter.inbound_date)]
+        ];
+        const radio=$('<input type="radio" name="document_letter_choice">').val(letter.id).on('change',()=>select(letter));
+        const compact=$('<div>').append($('<strong dir="auto">').text(letter.subject),
+            $('<small>').append(bidi(UI.persianDigits(letter.registry_number),'auto'),' · ',
+                [letterDisplayDate(letter.date),letter.registry_name,letter.organization].filter(Boolean).join(' · ')),
+            letter.inbound_number&&$('<small>').append('شمارهٔ ورودی ',bidi(UI.persianDigits(letter.inbound_number),'auto')));
+        const detailsList=$('<dl class="ct-letter-facts">');
+        facts.filter(([,text])=>text).forEach(([key,text])=>detailsList.append($('<div>').append($('<dt>').text(key),$('<dd dir="auto">').text(text))));
+        return $('<li class="ct-letter-result">').append($('<label>').append(radio,compact),
+            disclosure('جزئیات نامه',detailsList));
+    }
+    function documentLetterEditor(doc,id,trigger) {
+        openDialog(doc.letter?'تغییر پیوند نامه':'پیوند نامه به مدرک',trigger);
+        const epoch=dialogEpoch;
+        const payload={contract_id:id,document_id:doc.id,lock_version:doc.lock_version};
+        const organization=letterOrganizationPicker(id);
+        const registries=field(['registry_id','select',[],false,'دبیرخانه'],'');
+        const registrySelect=registries.find('select');
+        registrySelect.find('option').first().text('همه');
+        const searchForm=$('<form class="ct-letter-search">').append(
+            $('<div class="ct-letter-search-fields">').append(
+                field(['term','search',[],false,'جست‌وجوی نامه']).find('input').attr({placeholder:'شماره، موضوع یا سازمان',maxlength:150}).end(),
+                field(['inbound_number','search',[],false,'شمارهٔ نامهٔ ورودی']).find('input').attr({placeholder:'شمارهٔ اصلی نامهٔ ورودی',maxlength:100,dir:'auto'}).end(),
+                organization.host),
+            $('<div class="ct-fields">').append(
+                field(['type','select',[['import','نامهٔ ورودی'],['export','نامهٔ خروجی'],['internal','نامهٔ داخلی']],false,'نوع نامه']),registries,
+                field(['from_date','text',[],false,'از تاریخ نامه']).find('input').attr('placeholder','۱۴۰۵/۰۸/۰۱').end(),
+                field(['to_date','text',[],false,'تا تاریخ نامه']).find('input').attr('placeholder','۱۴۰۵/۰۹/۳۰').end()),
+            disclosure('فیلترهای بیشتر',fieldGrid([
+                ['tag','text',[],false,'برچسب'],['status','select',[['0','جاری'],['1','اتمام']],false,'وضعیت'],
+                ['inbound_from','text',[],false,'از تاریخ نامهٔ ورودی'],['inbound_to','text',[],false,'تا تاریخ نامهٔ ورودی']
+            ],{})));
+        const results=$('<ul class="ct-letter-results" aria-label="نتایج جست‌وجوی نامه">');
+        const statusLine=$('<p class="ct-field-note" role="status">');
+        const pageControls=$('<div>');
+        const selection=$('<p class="ct-field-note" role="status">');
+        let picked=null, revision=0, query={};
+        const saveForm=submit($('<form>'),()=>{
+            if(!picked)throw new Error('نامه را از نتایج جست‌وجو انتخاب کنید.');
+            return write('document_letter_set',{...payload,letter_id:picked.id});
+        },'ثبت پیوند');
+        const save=saveForm.find('button[type=submit]').prop('disabled',true);
+        if(doc.letter)saveForm.find('.ct-form-footer').append(button('برداشتن پیوند',()=>askReason('برداشتن پیوند نامهٔ مدرک',
+            'document_letter_set',{...payload,letter_id:null},trigger),'ct-text-link'));
+        function select(letter) {
+            picked=letter;
+            save.prop('disabled',!letter||letter.id===doc.letter?.id);
+            selection.text(letter ? [letter.subject,UI.persianDigits(letter.registry_number),letter.registry_name].filter(Boolean).join(' · ') : '');
+        }
+        async function search(offset=0) {
+            const current=++revision;
+            if(!offset)query={...readForm(searchForm),organization_id:organization.picker.get()[0]?.organization_id};
+            select(null);
+            results.empty();pageControls.empty();
+            statusLine.text('در حال جست‌وجو…');
+            try {
+                const data=await get('letter_browse',{contract_id:id,...query,offset});
+                if(epoch!==dialogEpoch||current!==revision)return;
+                statusLine.text(data.items.length?'':'نامه‌ای پیدا نشد.');
+                results.append(data.items.map(item=>letterSearchResult(item,select)));
+                pager(pageControls,offset,data.more,search);
+            } catch(error) {
+                if(epoch===dialogEpoch&&current===revision)statusLine.text(errorText(error));
+            }
+        }
+        searchForm.append(toolbar($('<button type="submit" class="ec-btn ec-primary">').text('جست‌وجو'),
+            button('پاک کردن فیلترها',()=>{searchForm[0].reset();organization.picker.set([]);return search();},'ct-text-link')));
+        searchForm.on('submit',event=>{event.preventDefault();event.stopPropagation();search();});
+        get('letter_registries',{contract_id:id}).then(data=>{
+            if(epoch===dialogEpoch)data.items.forEach(office=>registrySelect.append($('<option>').val(office.id).text(office.name)));
+        }).catch(error=>{if(epoch===dialogEpoch)dialogError(errorText(error));});
+        box.append(paragraph(doc.title).addClass('ct-field-note'),
+            doc.letter&&paragraph('نامهٔ فعلی '+doc.letter.registry_number+' · '+doc.letter.subject).addClass('ct-field-note'),
+            searchForm,statusLine,results,pageControls,selection,saveForm);
+        search();
+    }
     async function lettersView(target,id,offset) {
         target.append(sectionHead('نامه‌های مرتبط',caps.can_update&&lookups.automation_enabled&&
             iconButton('پیوند نامه',t=>letterEditor(id,t),'plus','ec-primary')));
@@ -1188,15 +1346,21 @@
             target.append(emptyState('اتصال به سامانهٔ مکاتبات در این نصب فعال نیست.','نسخهٔ بایگانی نامه را می‌توانید در تب مدارک با نوع «مکاتبه» ثبت یا پیدا کنید.'));
             return;
         }
-        const result=await get('letter_list',{contract_id:id,offset});
-        const headers=['دبیرخانه','شمارهٔ نامه','موضوع'];
-        if(caps.can_update)headers.push('عملیات');
-        target.append(table(headers,result.items.map(item=>{
-            const cells=[value(item.registry_name),bidi(item.registry_number,'auto'),value(item.subject)];
-            if(caps.can_update)cells.push(button('برداشتن پیوند',t=>
-                askReason('برداشتن پیوند نامه','letter_unlink',{contract_id:id,id:item.id},t),'ct-text-link'));
-            return cells;
-        }),{name:'نامه‌های مرتبط',emptyTitle:'نامه‌ای برای نمایش در این صفحه نیست.'}));
+        const result=await get('letter_library',{contract_id:id,offset,letter_id:focusedLetter});
+        if(focusedLetter)target.append(button('همهٔ نامه‌ها',()=>openCaseSection('letters'),'ct-text-link'));
+        if(!result.items.length)target.append(emptyState('نامه‌ای برای نمایش در این صفحه نیست.'));
+        target.append(result.items.map(item=>{
+            const list=$('<ul class="ct-linked-documents">');
+            item.documents.forEach(doc=>list.append($('<li>').append(button(doc.title,t=>viewLibraryDocument(doc,t),'ct-text-link'),
+                $('<small>').text([value(doc.role_code,true),doc.effective_date_fa&&UI.persianDigits(doc.effective_date_fa)].filter(Boolean).join(' · ')))));
+            return $('<article class="ct-letter-card">').append(
+                $('<h3 dir="auto">').text(item.subject),
+                paragraph('').append(item.registry_name,' · ',bidi(UI.persianDigits(item.registry_number),'auto')).addClass('ct-field-note'),
+                item.documents.length>0&&paragraph(UI.persianDigits(item.documents.length)+' مدرک مرتبط').addClass('ct-field-note'),
+                list,
+                caps.can_update&&item.id&&button('برداشتن پیوند',t=>
+                    askReason('برداشتن پیوند نامه','letter_unlink',{contract_id:id,id:item.id},t),'ct-text-link'));
+        }));
         pager(target,offset,result.more,position=>render(position));
     }
     async function statementEventEditor(row,trigger) {

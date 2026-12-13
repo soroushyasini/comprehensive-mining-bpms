@@ -26,6 +26,26 @@ function emcore_correspondence_like($value)
     return '%'.strtr($value,['!'=>'!!','%'=>'!%','_'=>'!_']).'%';
 }
 
+function emcore_correspondence_terms($text)
+{
+    $latin=emcore_mh_digits($text);
+    return array_values(array_unique([$text,$latin,
+        strtr($latin,array_combine(str_split('0123456789'),preg_split('//u','۰۱۲۳۴۵۶۷۸۹',-1,PREG_SPLIT_NO_EMPTY))),
+        strtr($latin,array_combine(str_split('0123456789'),preg_split('//u','٠١٢٣٤٥٦٧٨٩',-1,PREG_SPLIT_NO_EMPTY)))]));
+}
+
+function emcore_correspondence_match($columns,$term,&$args)
+{
+    $parts=[];
+    foreach ($columns as $column) {
+        foreach (emcore_correspondence_terms($term) as $variant) {
+            $parts[]="$column LIKE ? ESCAPE '!'";
+            $args[]=emcore_correspondence_like($variant);
+        }
+    }
+    return '('.implode(' OR ',$parts).')';
+}
+
 function emcore_correspondence_database_adapter()
 {
     return static function ($operation,$actor,$input) {
@@ -50,6 +70,48 @@ function emcore_correspondence_database_adapter()
                 AND EXISTS (SELECT 1 FROM auto_letter l WHERE l.dabirkhaneh_id=d.id AND l.number<>'' AND $visible)
                 ORDER BY d.name,d.id LIMIT $limit",array_merge([emcore_correspondence_like($input['term'])],$actorScope));
         }
+        if ($operation==='organizations') {
+            $args=[];
+            $match=emcore_correspondence_match(['o.name'],$input['term'],$args);
+            return emcore_correspondence_rows("SELECT CAST(o.id AS CHAR) AS id,o.name FROM auto_organization o
+                WHERE o.deleted=0 AND $match AND EXISTS (
+                    SELECT 1 FROM auto_letter l JOIN auto_dabirkhaneh d ON d.id=l.dabirkhaneh_id AND d.deleted=0
+                    WHERE l.organization_id=o.id AND l.number<>'' AND $visible)
+                ORDER BY o.name,o.id LIMIT 25",array_merge($args,$actorScope));
+        }
+        if ($operation==='browse') {
+            $args=$actorScope;
+            $filters=[];
+            foreach (['registry_id'=>'l.dabirkhaneh_id','organization_id'=>'o.id','type'=>'l.letter_type','status'=>'l.status'] as $field=>$column) {
+                if ($input[$field]===null || $input[$field]==='') continue;
+                $filters[]="$column=?";
+                $args[]=$input[$field];
+            }
+            foreach (['from_date'=>'l.letter_date>=?','to_date'=>'l.letter_date<=?',
+                'inbound_from'=>"l.letter_type='import' AND l.internal_letter_date>=?",'inbound_to'=>"l.letter_type='import' AND l.internal_letter_date<=?"] as $field=>$sql) {
+                if ($input[$field]===null) continue;
+                $filters[]=$sql;
+                $args[]=$input[$field];
+            }
+            foreach (preg_split('/\s+/u',$input['term'],-1,PREG_SPLIT_NO_EMPTY) as $term) {
+                $filters[]=emcore_correspondence_match(['l.number','l.internal_letter_number','l.subject','o.name'],$term,$args);
+            }
+            if ($input['inbound_number']!=='') {
+                $filters[]="l.letter_type='import'";
+                $number=preg_replace('~[\s/_-]+~u','',$input['inbound_number']);
+                $normalized="REPLACE(REPLACE(REPLACE(REPLACE(l.internal_letter_number,' ',''),'/',''),'-',''),'_','')";
+                $filters[]=$number!=='' ? emcore_correspondence_match([$normalized],$number,$args) : '1=0';
+            }
+            if ($input['tag']!=='') $filters[]=emcore_correspondence_match(['l.letter_tag'],$input['tag'],$args);
+            $where=$filters ? ' AND '.implode(' AND ',$filters) : '';
+            $offset=(int)$input['offset'];
+            return emcore_correspondence_rows("SELECT CAST(l.id AS CHAR) AS id,l.number AS registry_number,d.name AS registry_name,
+                l.subject,l.letter_type AS type,l.letter_date AS date,l.internal_letter_number AS inbound_number,
+                l.internal_letter_date AS inbound_date,l.letter_tag AS tag,l.status,o.name AS organization
+                FROM auto_letter l JOIN auto_dabirkhaneh d ON d.id=l.dabirkhaneh_id AND d.deleted=0
+                LEFT JOIN auto_organization o ON o.id=l.organization_id AND o.deleted=0
+                WHERE l.number<>'' AND $visible $where ORDER BY l.letter_date DESC,l.id DESC LIMIT 26 OFFSET $offset",$args);
+        }
         $select = "SELECT CAST(l.id AS CHAR) AS id,l.number AS registry_number,d.name AS registry_name,l.subject
             FROM auto_letter l JOIN auto_dabirkhaneh d ON d.id=l.dabirkhaneh_id WHERE l.number<>'' AND $visible";
         if ($operation==='search') {
@@ -64,6 +126,47 @@ function emcore_correspondence_database_adapter()
         $link = emcore_correspondence_rows($select.' AND l.id=?',array_merge($actorScope,[$input['id']]));
         return $link[0] ?? null;
     };
+}
+
+function emcore_correspondence_organizations($actor,$input)
+{
+    $rows=emcore_correspondence_request('organizations',$actor,['term'=>emcore_mh_text($input['term'] ?? null,100) ?? '','limit'=>25]);
+    if (!is_array($rows)) throw new EmcoreHttpException(503,'فهرست سازمان‌ها در رابط مکاتبات در دسترس نیست');
+    return ['items'=>array_map(static function ($row) {
+        return ['id'=>emcore_correspondence_id($row['id'] ?? null),'name'=>emcore_mh_text($row['name'] ?? null,150,true)];
+    },array_slice($rows,0,25))];
+}
+
+function emcore_correspondence_browse($actor,$input)
+{
+    $filters=[];
+    foreach (['term'=>150,'inbound_number'=>100,'tag'=>100] as $key=>$max) $filters[$key]=emcore_mh_text($input[$key] ?? null,$max) ?? '';
+    foreach (['registry_id','organization_id'] as $key) $filters[$key]=emcore_correspondence_id($input[$key] ?? null,true);
+    $filters['type']=$input['type'] ?? '';
+    $filters['status']=$input['status'] ?? '';
+    if (!in_array($filters['type'],['','import','export','internal'],true) || !in_array($filters['status'],['','0','1'],true)) {
+        throw new EmcoreHttpException(422,'نوع یا وضعیت نامه نامعتبر است');
+    }
+    foreach (['from_date','to_date','inbound_from','inbound_to'] as $key) {
+        $date=emcore_mh_text($input[$key] ?? null,10);
+        $filters[$key]=$date ? emcore_mh_date(str_replace('-','/',$date),'9999-12-31')[1] : null;
+    }
+    foreach ([['from_date','to_date'],['inbound_from','inbound_to']] as [$start,$end]) {
+        if ($filters[$start] && $filters[$end] && $filters[$start]>$filters[$end]) throw new EmcoreHttpException(422,'بازهٔ تاریخ نامعتبر است');
+    }
+    $offset=emcore_mh_int($input['offset'] ?? 0,true);
+    $rows=emcore_correspondence_request('browse',$actor,$filters+['offset'=>$offset,'limit'=>26]);
+    if (!is_array($rows)) throw new EmcoreHttpException(503,'جست‌وجوی چندفیلدی در رابط مکاتبات در دسترس نیست');
+    $items=[];
+    foreach (array_slice($rows,0,25) as $row) {
+        $item=emcore_correspondence_metadata($row)+['id'=>emcore_correspondence_id($row['id'] ?? null)];
+        foreach (['type'=>20,'date'=>10,'inbound_number'=>100,'inbound_date'=>10,'tag'=>250,'organization'=>150,'status'=>1] as $field=>$max) {
+            $item[$field]=isset($row[$field]) && is_scalar($row[$field]) ? mb_substr((string)$row[$field],0,$max) : '';
+        }
+        if ($item['type']!=='import') $item['inbound_number']=$item['inbound_date']='';
+        $items[]=$item;
+    }
+    return ['items'=>$items,'more'=>count($rows)>25];
 }
 
 // A configured provider may replace the same-workspace database adapter.

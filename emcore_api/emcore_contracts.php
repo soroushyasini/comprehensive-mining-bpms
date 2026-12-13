@@ -3,7 +3,8 @@ require_once __DIR__.'/_contracts_archive.php';
 
 $reads = ['lookups','list','get','category_list','action_list','document_list','version_list','extracted_text','download',
     'history_list','audit_list','evidence_list','source_list','source_download','import_preview','import_status','structure_preview','dashboard','export_list','export_case',
-    'parent_candidates','child_list','statement_list','child_statement_list','statement_get','letter_registries','letter_search','letter_list'];
+    'parent_candidates','child_list','statement_list','child_statement_list','statement_get','letter_registries','letter_search','letter_list',
+    'document_library','letter_library','letter_organizations','letter_browse'];
 $writes = [
     'create'=>['create'],'update'=>['update'],'verify'=>['update'],'archive'=>['update'],'unarchive'=>['update'],
     'delete'=>['delete'],'restore'=>['update','delete'],'party_create'=>['update'],'party_update'=>['update'],'mine_set'=>['update'],
@@ -18,13 +19,14 @@ $writes = [
     'import_apply_batch'=>['create','update'],'source_attach'=>['update'],
     'split'=>['create','update'],'merge'=>['update'],'move_document'=>['update'],
     'relationship_set'=>['update'],'statement_create'=>['create'],'statement_update'=>['update'],'statement_event_create'=>['create'],
-    'letter_link'=>['update'],'letter_unlink'=>['update']
+    'letter_link'=>['update'],'letter_unlink'=>['update'],'document_letter_set'=>['update']
 ];
 $action = emcore_action(array_merge($reads,array_keys($writes)));
 emcore_require_permission('contracts','read');
 if (!ct_one("SELECT module_key FROM emcore_modules WHERE module_key='contracts' AND is_active=1")) ct_fail(403,'ماژول قراردادها غیرفعال است');
 ct_archive_schema();
 ct_project_schema();
+ct_library_schema();
 // This connection is request-local. The shared audit helper uses NOW().
 emcore_db()->exec("SET time_zone = '+00:00'");
 if (isset($writes[$action])) {
@@ -35,7 +37,7 @@ $input = isset($_POST['payload']) ? ct_decode($_POST['payload']) : $_POST;
 unset($input['csrf_token'],$input['action']);
 $requestId = $input['request_id'] ?? null;
 unset($input['request_id']);
-$needsReplay = ['document_upload','create','action_complete','upload','amendment_apply','import_apply_batch','source_attach','split','merge','move_document','letter_link'];
+$needsReplay = ['document_upload','create','action_complete','upload','amendment_apply','import_apply_batch','source_attach','split','merge','move_document','letter_link','document_letter_set'];
 if (isset($writes[$action]) && (substr($action,-7)==='_create' || in_array($action,$needsReplay,true)) && $requestId===null) {
     ct_fail(422,'شناسهٔ درخواست الزامی است');
 }
@@ -77,6 +79,10 @@ if (!isset($writes[$action])) {
                 case 'letter_registries': $data=ct_letter_registries($input); break;
                 case 'letter_search': $data=ct_letter_search($input); break;
                 case 'letter_list': $data=ct_letter_list($id,$input); break;
+                case 'letter_library': $data=ct_letter_library($id,$input); break;
+                case 'letter_organizations': $data=emcore_correspondence_organizations(ct_actor(),$input); break;
+                case 'letter_browse': $data=emcore_correspondence_browse(ct_actor(),$input); break;
+                case 'document_library': $data=ct_document_library($id,$input); break;
                 case 'document_list': $data=ct_documents($id,$input); break;
                 case 'version_list': $data=ct_versions($id,$input); break;
                 case 'history_list': $data=ct_case_feed('history',$id,$input); break;
@@ -112,6 +118,7 @@ if ($action==='statement_event_create' && isset($_FILES['file'])) {
     if ($action==='statement_create' || $action==='statement_update') return ct_statement_write($action,$input,$id);
     if ($action==='statement_event_create') return ct_statement_event_create($input,$case,$file,$stored);
     if ($action==='letter_link' || $action==='letter_unlink') return ct_letter_write($action,$id,$input);
+    if ($action==='document_letter_set') return ct_document_letter_write($id,$input);
     if (in_array($action,['update','verify','archive','unarchive','delete','restore','party_create','party_update','mine_set'],true)) {
         ct_version($case,$input['lock_version'] ?? null);
         if ($action==='verify') return ct_verify($input,$case);
