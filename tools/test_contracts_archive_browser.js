@@ -2,11 +2,12 @@
 const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
 const {randomBytes}=require('node:crypto'),{createRequire}=require('node:module');
 let req;try{require.resolve('playwright');req=require;}catch{req=createRequire(path.join(process.env.EMCORE_TEST_NODE_MODULES||path.join(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules'),'package.json'));}
-const {chromium}=req('playwright'),{expect}=req('playwright/test');
+const {chromium,firefox}=req('playwright'),{expect}=req('playwright/test');
 const origin='http://127.0.0.1:33418',number='UI-V4-'+randomBytes(5).toString('hex');
 const pdf=Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF');
 (async()=>{
- const browser=await chromium.launch({headless:true,channel:fs.existsSync(chromium.executablePath())?undefined:'chrome'});
+ const browser=process.env.EMCORE_TEST_BROWSER==='firefox' ? await firefox.launch() :
+  await chromium.launch({headless:true,channel:fs.existsSync(chromium.executablePath())?undefined:'chrome'});
  try{
   const context=await browser.newContext({viewport:{width:1365,height:1000},timezoneId:'Pacific/Honolulu',acceptDownloads:true});
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -95,6 +96,7 @@ const pdf=Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF');
   const dateFilter=modal.getByLabel('از تاریخ ثبت',{exact:true});
   const advanced=modal.getByText('فیلترهای بیشتر',{exact:true});
   const linkSave=modal.getByRole('button',{name:'ثبت پیوند',exact:true});
+  const organization=modal.getByRole('combobox',{name:'سازمان',exact:true});
   await expect(letterSearch).toBeFocused();
   await expect(modal.locator('.ct-dialog-head')).toContainText('first-independent');
   await expect(modal.locator('.ct-letter-count')).toHaveText('۳ نامهٔ یافت‌شده');
@@ -113,7 +115,28 @@ const pdf=Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF');
   const letterResults=modal.getByRole('list',{name:'نتایج جست‌وجوی نامه'});
   assert.ok((await letterResults.boundingBox()).height>=170);
   await expect(letterResults).toHaveCSS('overflow-y','auto');
+  await expect(modal.locator('.ct-dialog-body')).toHaveCSS('overflow-y','hidden');
+  const typeBounds=await modal.locator('select[name="type"]').boundingBox();
+  const registryBounds=await modal.locator('select[name="registry_id"]').boundingBox();
+  assert.ok(Math.abs(typeBounds.y-registryBounds.y)<2 && typeBounds.x>registryBounds.x);
+  const manyLetters=async route=>{
+   if(!route.request().postData()?.includes('name="action"\r\n\r\nletter_browse'))return route.continue();
+   const response=await route.fetch();
+   const json=await response.json();
+   const letters=json.data.items;
+   json.data.items=Array.from({length:25},(_,index)=>({...letters[index%letters.length],id:String(9000+index)}));
+   json.data.more=true;
+   await route.fulfill({response,json});
+  };
+  await page.route('**/emcore_contracts.php',manyLetters);
+  await modal.getByRole('button',{name:'جست‌وجو',exact:true}).click();
+  await expect(letterResults.getByRole('radio')).toHaveCount(25);
+  await expect(modal.locator('.ct-letter-count')).toHaveText('نتایج ۱ تا ۲۵');
+  await expect(modal.getByRole('button',{name:'صفحهٔ بعد',exact:true})).toBeInViewport();
+  assert.ok(await letterResults.evaluate(list=>{list.scrollTop=list.scrollHeight;return list.scrollTop>0;}));
+  await expect(modal.locator('.ct-dialog-head')).toBeInViewport({ratio:1});
   await expect(linkSave).toBeInViewport({ratio:1});
+  await page.unroute('**/emcore_contracts.php',manyLetters);
   await page.keyboard.press('Escape');
   await expect(letterTrigger).toBeFocused();
   await page.setViewportSize({width:390,height:480});
@@ -131,9 +154,13 @@ const pdf=Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF');
   await letterTrigger.click();
   const inbound=modal.getByRole('searchbox',{name:'شمارهٔ نامهٔ ورودی',exact:true});
   await inbound.fill('۰۹/۲۰۰۲');
-  const organization=modal.getByRole('combobox',{name:'سازمان',exact:true});
   await organization.fill('شرق');
-  await modal.getByRole('option',{name:'پیمانکار نمونهٔ شرق'}).click();
+  const organizationOption=modal.getByRole('option',{name:'پیمانکار نمونهٔ شرق'});
+  await expect(organizationOption).toBeInViewport({ratio:1});
+  const dropdownBounds=await modal.getByRole('listbox').boundingBox();
+  const organizationBounds=await organization.boundingBox();
+  assert.ok(dropdownBounds.y>=organizationBounds.y+organizationBounds.height+3);
+  await organizationOption.click();
   await modal.getByRole('button',{name:'جست‌وجو',exact:true}).click();
   await expect(modal.getByRole('radio',{name:/پاسخ ناظر نمونه/})).toHaveCount(1);
   await expect(modal.getByRole('radio')).toHaveCount(1);

@@ -1,6 +1,179 @@
 <link rel="stylesheet" href="/emcore_assets/emcore-ui.css">
 <link rel="stylesheet" href="/emcore_assets/correspondence-picker.css?v=1">
 <link rel="stylesheet" href="/emcore_assets/contracts.css?v=5.6.1">
+<style>
+/* Keep the correspondence dialog layout with the Dynaform markup so it works with a cached base stylesheet. */
+.emcore-contracts .ct-document-letter-dialog .ct-dialog-head > div { min-width: 0; }
+.emcore-contracts .ct-document-letter-dialog {
+    width: min(810px,100%);
+    height: min(720px,calc(100vh - 24px));
+    height: min(720px,calc(100dvh - 24px));
+}
+.emcore-contracts .ct-document-letter-dialog .ct-dialog-head { padding: 8px 16px; }
+.emcore-contracts .ct-dialog-context { margin: 0; color: var(--ct-muted); font-size: 14px; overflow-wrap: anywhere; }
+.emcore-contracts .ct-document-letter-dialog .ct-dialog-body {
+    display: grid;
+    grid-template-rows: minmax(0,1fr) auto;
+    flex: 1;
+    padding: 0;
+    overflow: hidden;
+}
+.emcore-contracts .ct-letter-workspace {
+    display: grid;
+    grid-template-rows: auto auto auto minmax(0,1fr);
+    min-height: 0;
+    padding-inline: 16px;
+}
+.emcore-contracts .ct-letter-search { grid-row: 1; display: grid; gap: 6px; margin-block-start: 8px; }
+.emcore-contracts .ct-letter-search .ct-field { margin: 0; gap: 2px; font-size: 14px; }
+.emcore-contracts .ct-letter-search :is(input, select) { min-height: 39px; padding: 4px 8px; }
+.emcore-contracts .ct-letter-search .ec-chips:empty { display: none; }
+.emcore-contracts .ct-letter-search .ec-picker { position: relative; }
+.emcore-contracts .ct-letter-search .ec-suggestions {
+    inset-block-start: calc(100% + 4px);
+    inset-inline: auto 0;
+    width: min(300px, calc(100vw - 42px));
+    min-width: 100%;
+    max-height: 168px;
+    max-height: min(168px, 32dvh);
+    overflow: auto;
+    overscroll-behavior: contain;
+    border-radius: 6px;
+}
+.emcore-contracts .ct-letter-search .ec-suggestions [role="option"] {
+    padding: 7px 10px;
+    font-size: 14px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+.emcore-contracts .ct-letter-search input[aria-invalid="true"] { border-color: var(--ct-danger-ink); }
+.emcore-contracts .ct-letter-search-fields {
+    display: grid;
+    grid-template-columns: minmax(0,1.65fr) minmax(0,1fr) minmax(0,1.12fr);
+    align-items: start;
+    gap: 8px;
+}
+.emcore-contracts .ct-letter-filter-bar {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    align-items: end;
+    gap: 6px 12px;
+}
+.emcore-contracts .ct-letter-secondary-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.emcore-contracts .ct-letter-search-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.emcore-contracts :is(.ct-letter-search-actions,.ct-letter-result-bar) .ec-btn { min-height: 37px; padding: 4px 9px; font-size: 14px; }
+.emcore-contracts :is(.ct-letter-advanced,.ct-letter-details) summary { display: list-item; cursor: pointer; color: var(--ct-interactive); }
+.emcore-contracts .ct-letter-advanced > summary {
+    min-height: 37px;
+    padding: 4px 9px;
+    border: 1px solid var(--ec-line);
+    border-radius: 6px;
+    font-size: 14px;
+}
+.emcore-contracts .ct-letter-advanced-fields {
+    position: absolute;
+    z-index: 20;
+    inset-inline-end: 0;
+    top: calc(100% + 5px);
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 8px;
+    width: min(490px,100%);
+    padding: 10px;
+    border: 1px solid var(--ec-line);
+    border-radius: 8px;
+    background: var(--ec-surface);
+    box-shadow: 0 8px 25px #26391b30;
+}
+.emcore-contracts .ct-letter-error { grid-row: 2; margin: 4px 0 0; color: var(--ct-danger-ink); font-size: 14px; }
+.emcore-contracts .ct-letter-error:empty { display: none; }
+.emcore-contracts .ct-letter-result-bar {
+    grid-row: 3;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    margin-block: 4px 3px;
+    color: var(--ct-muted);
+    font-size: 14px;
+}
+.emcore-contracts .ct-letter-result-bar :is(.ct-letter-count,.ct-pager) { margin: 0; }
+.emcore-contracts .ct-letter-count:empty { display: none; }
+.emcore-contracts .ct-letter-results {
+    grid-row: 4;
+    min-height: 0;
+    max-height: none;
+    overflow: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 0 1px;
+    list-style: none;
+    border-block-start: 1px solid var(--ec-line);
+}
+.emcore-contracts .ct-letter-result {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    column-gap: 6px;
+    align-items: start;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-block-end: 1px solid var(--ec-line);
+    border-radius: 0;
+}
+.emcore-contracts .ct-letter-result:has(input:checked) { background: var(--ct-positive-bg); box-shadow: inset -3px 0 var(--ec-primary-dark); }
+.emcore-contracts .ct-letter-result > .ct-letter-choice { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 5px 8px; cursor: pointer; }
+.emcore-contracts .ct-letter-choice > span { min-width: 0; }
+.emcore-contracts .ct-letter-result input[type=radio] { width: 16px; height: 16px; min-height: 0; flex: 0 0 auto; margin: 6px 0 0; accent-color: var(--ct-interactive); }
+.emcore-contracts .ct-letter-choice strong { display: block; overflow-wrap: anywhere; line-height: 1.55; }
+.emcore-contracts .ct-letter-choice small { color: var(--ct-muted); font-size: 13px; font-weight: 500; line-height: 1.45; overflow-wrap: anywhere; }
+.emcore-contracts .ct-letter-details { padding: 6px 5px; font-size: 13px; }
+.emcore-contracts .ct-letter-details[open] { grid-column: 1 / -1; margin-inline-start: 24px; padding-block-start: 0; }
+.emcore-contracts .ct-letter-details summary { padding: 3px 4px; }
+.emcore-contracts .ct-letter-facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(100px,1fr));
+    gap: 6px 12px;
+    margin: 5px 0;
+    overflow-wrap: anywhere;
+}
+.emcore-contracts .ct-letter-facts dt { color: var(--ct-muted); }
+.emcore-contracts .ct-letter-facts dd { margin: 0; }
+.emcore-contracts .ct-letter-confirm {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 10px;
+    padding: 8px 16px;
+    border-block-start: 1px solid var(--ec-line);
+}
+.emcore-contracts .ct-letter-selection { min-width: 0; margin: 0; color: var(--ct-interactive); font-size: 14px; overflow-wrap: anywhere; }
+.emcore-contracts .ct-letter-selection strong { display: block; line-height: 1.5; }
+.emcore-contracts .ct-letter-confirm .ct-form-footer {
+    position: static;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+.emcore-contracts .ct-letter-confirm .ct-form-footer .ec-btn { padding-inline: 9px; font-size: 14px; }
+@media (max-width: 630px) {
+    .emcore-contracts .ct-letter-search-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .emcore-contracts .ct-letter-search-fields > :first-child { grid-column: 1 / -1; }
+    .emcore-contracts .ct-letter-filter-bar { grid-template-columns: minmax(0,1fr); }
+    .emcore-contracts :is(.ct-document-letter-dialog .ct-dialog-head,.ct-letter-workspace,.ct-letter-confirm) { padding-inline: 10px; }
+    .emcore-contracts .ct-letter-confirm { flex-wrap: wrap; }
+}
+@media (max-height: 460px), (max-width: 630px) and (max-height: 560px) {
+    .emcore-contracts .ct-letter-workspace { display: block; overflow: auto; overscroll-behavior: contain; }
+    .emcore-contracts .ct-letter-results { overflow: visible; }
+    .emcore-contracts .ct-letter-filter-bar:has(.ct-letter-advanced[open]) { grid-template-columns: minmax(0,1fr); }
+    .emcore-contracts .ct-letter-advanced[open] { flex-basis: 100%; }
+    .emcore-contracts .ct-letter-advanced-fields { position: static; width: auto; margin-block-start: 4px; }
+}
+</style>
 <section class="emcore-ui emcore-contracts" data-emcore-contracts dir="rtl" lang="fa">
     <header class="ct-masthead"><div class="ct-brand"><span class="ct-brand-icon" aria-hidden="true"></span><div><h1>بایگانی قراردادها</h1><p>مدارک و سوابق، در یک پرونده</p></div></div><div class="ct-wordmark">امیدکو<small>EMCORE</small></div></header>
     <nav class="ct-nav" aria-label="بخش‌های بایگانی قراردادها"></nav>
