@@ -24,8 +24,8 @@ const change=(action,payload,options)=>call(action,{request_id:request(),...payl
     const lookup=await call('lookups');assert.equal(lookup.ui_version,5);
     for(const actor of ['reader','creator','editor'])await call('lookups',{}, {actor});
     const name='ARCHIVE-V4-'+request().slice(0,7);
-    const contract=await change('create',{title:name,counterparty_name:'طرف موقت آزمون'}),id=contract.id;
-    const foreign=await change('create',{title:'پروندهٔ دیگر '+name});
+    const contract=await change('create',{title:name,own_company_id:'1',counterparty_name:'طرف موقت آزمون'}),id=contract.id;
+    const foreign=await change('create',{title:'پروندهٔ دیگر '+name,own_company_id:'2'});
     const reportA=await change('document_upload',{contract_id:foreign.id,role_code:'report'},{file:pdf,name:'weekly-1405-08-03.pdf'});
     const reportB=await change('document_create',{contract_id:foreign.id,role_code:'report',title:'گزارش تکمیلی',document_date_fa:'۱۴۰۵/۰۹/۰۱'});
     const docLibrary=async(filters={},options={})=>call('document_library',{contract_id:foreign.id,...filters},options);
@@ -54,8 +54,9 @@ const change=(action,payload,options)=>call(action,{request_id:request(),...payl
     await change('document_letter_set',{...docLink,letter_id:null,lock_version:linkedReport.lock_version,reason:'پایان آزمون'});
     assert.equal((await call('letter_library',{contract_id:foreign.id})).items[0].documents.length,0);
     assert.equal((await call('get',{contract_id:id})).parties[0].name,'طرف موقت آزمون');
-    await change('create',{title:name+' creator',counterparty_name:'مجاز نیست'},{actor:'creator',status:403});
-    const minimal=await change('create',{title:name+' creator'},{actor:'creator'});assert.ok(minimal.id);
+    await change('create',{title:name+' creator',own_company_id:'1',counterparty_name:'مجاز نیست'},{actor:'creator',status:403});
+    const minimal=await change('create',{title:name+' creator',own_company_id:'1'},{actor:'creator'});
+    assert.equal((await call('get',{contract_id:minimal.id},{actor:'creator'})).parties[0].reference_id,'1');
     const category=(await call('category_list',{contract_id:id})).find(c=>!c.contract_id);
     const initial={contract_id:id,category_id:category.id,description:'سابقه با یادآوری',happened_fa:'1402/01/01',
         reminder:{title:'پیگیری مرتبط',due_fa:'1405/12/20',owner_uid:lookup.actor_uid},request_id:request()};
@@ -119,15 +120,17 @@ const change=(action,payload,options)=>call(action,{request_id:request(),...payl
     assert.deepEqual(await call('download',{contract_id:foreign.id,document_id:first.document.id,version_id:first.version.id}),pdf);
     console.log('Archive-first API passed: '+checks+' requests (permissions, atomic history/reminder, independent uploads, replay, pinning, rollback, legacy links, filters, export, detach and merge).');
     assert.equal(lookup.automation_enabled,true,'start the fixture with the fixture Automation adapter');
-    const mother=await change('create',{title:'قرارداد مادر '+name});
-    const drill=await change('create',{title:'حفاری '+name,parent_id:mother.id,counterparty_name:'پیمانکار حفاری'});
-    const haul=await change('create',{title:'حمل '+name,parent_id:mother.id,counterparty_name:'پیمانکار حمل'});
-    const spare=await change('create',{title:'قرارداد مستقل '+name});
+    const mother=await change('create',{title:'قرارداد مادر '+name,own_company_id:'1'});
+    const drill=await change('create',{title:'حفاری '+name,parent_id:mother.id,own_company_id:'2',counterparty_name:'پیمانکار حفاری'});
+    const haul=await change('create',{title:'حمل '+name,parent_id:mother.id,own_company_id:'1',counterparty_name:'پیمانکار حمل'});
+    const spare=await change('create',{title:'قرارداد مستقل '+name,own_company_id:'1'});
     const parents=await call('parent_candidates',{contract_id:spare.id,search:mother.code});
     assert.deepEqual(parents.items.map(r=>r.id),[mother.id]);
-    assert.equal((await call('get',{contract_id:drill.id})).relationships.parent.id,mother.id);
+    const drillCase=await call('get',{contract_id:drill.id});
+    assert.equal(drillCase.relationships.parent.id,mother.id);
+    assert.equal(drillCase.parties.find(p=>p.side==='ours').reference_id,'2');
     assert.equal((await call('child_list',{contract_id:mother.id})).items.length,2);
-    await change('create',{title:'فرزند بدون مجوز ویرایش',parent_id:mother.id},{actor:'creator',status:403});
+    await change('create',{title:'فرزند بدون مجوز ویرایش',parent_id:mother.id,own_company_id:'1'},{actor:'creator',status:403});
     await change('relationship_set',{contract_id:spare.id,parent_id:spare.id,lock_version:spare.lock_version},{status:422});
     await change('relationship_set',{contract_id:spare.id,parent_id:drill.id,lock_version:spare.lock_version},{status:409});
     await change('relationship_set',{contract_id:mother.id,parent_id:spare.id,lock_version:mother.lock_version},{status:409});

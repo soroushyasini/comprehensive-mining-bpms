@@ -366,6 +366,29 @@
 .emcore-contracts .ct-file-identity .ct-text-link{font-size:17px;font-weight:700;color:#303a29;padding:0;min-height:0}
 .emcore-contracts .ct-record-sub{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:14px;color:var(--ct-muted);margin-top:5px;overflow-wrap:anywhere}
 .emcore-contracts .ct-record-sub .ct-token{font-size:13px}
+.emcore-contracts .ct-company-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 2px 7px;
+    border: 1px solid var(--ec-line);
+    border-color: color-mix(in srgb, var(--ct-company-color) 44%, white);
+    border-radius: 6px;
+    background: var(--ec-bg);
+    background: color-mix(in srgb, var(--ct-company-color) 13%, white);
+    color: var(--ec-ink);
+    font-size: 13px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+.emcore-contracts .ct-company-badge::before {
+    content: "";
+    flex: 0 0 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ct-company-color);
+}
 .emcore-contracts .ct-party-cell{overflow-wrap:anywhere;font-size:15px}
 .emcore-contracts .ct-list-date{font-size:14px}
 .emcore-contracts .ct-docs-cell{font-size:14px}

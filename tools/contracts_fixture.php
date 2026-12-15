@@ -11,12 +11,16 @@ if (PHP_SAPI==='cli') {
     $db=new PDO($dsn,getenv('EMCORE_DB_USER'),getenv('EMCORE_DB_PASSWORD'),[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
     if ($db->query('SHOW TABLES')->fetch()) throw new RuntimeException('Fixture schema must be empty');
     $db->exec("CREATE TABLE USERS(USR_UID CHAR(32) PRIMARY KEY,USR_USERNAME VARCHAR(100),USR_FIRSTNAME VARCHAR(100),USR_LASTNAME VARCHAR(100),USR_ROLE VARCHAR(32),USR_STATUS VARCHAR(16)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-        CREATE TABLE emcore_companies(id INT UNSIGNED PRIMARY KEY,name_fa VARCHAR(200),national_id VARCHAR(50),registration_number VARCHAR(50),deleted_at DATETIME NULL);
+        CREATE TABLE emcore_companies(id INT UNSIGNED PRIMARY KEY,name_fa VARCHAR(200),national_id VARCHAR(50),registration_number VARCHAR(50),is_active TINYINT DEFAULT 1,deleted_at DATETIME NULL);
         CREATE TABLE emcore_persons(id INT UNSIGNED PRIMARY KEY,first_name VARCHAR(200),last_name VARCHAR(200),national_id VARCHAR(50),address VARCHAR(500),deleted_at DATETIME NULL);
         CREATE TABLE emcore_mines(id INT UNSIGNED PRIMARY KEY,mine_name VARCHAR(200),deleted_at DATETIME NULL);
         CREATE TABLE fixture_flags(id INT PRIMARY KEY,fail_audit TINYINT NOT NULL);
         INSERT INTO fixture_flags VALUES(1,0);
-        INSERT INTO emcore_companies(id,name_fa) VALUES(1,'شرکت آزمایشی');
+        INSERT INTO emcore_companies(id,name_fa,is_active,deleted_at) VALUES
+            (1,'سرمایه‌گذاری و توسعه معادن شرق (امیدکو)',1,NULL),
+            (2,'کاوش گستر امین',1,NULL),
+            (3,'شرکت غیرفعال آزمایشی',0,NULL),
+            (4,'شرکت حذف‌شدهٔ آزمایشی',1,NOW());
         INSERT INTO emcore_persons(id,first_name,last_name) VALUES(1,'کاربر','آزمایشی');
         INSERT INTO emcore_mines(id,mine_name) VALUES(1,'معدن آزمایشی')");
     foreach ($actors as $name=>$uid) $db->prepare('INSERT INTO USERS VALUES(?,?,?,?,?,?)')->execute([$uid,$name,$name,'آزمایشی','OPERATOR','ACTIVE']);

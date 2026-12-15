@@ -39,13 +39,25 @@ async function main() {
     await change('create',{title:'Blocked'},{actor:'reader',status:403});
     await change('create',{title:'Blocked'},{noCsrf:true,status:403});
     const officialNumber='CT-TEST-'+request().slice(0,8);
-    const body={title:'=HYPERLINK("unsafe") قرارداد آزمون',request_id:request(),official_number:officialNumber+'/۱۲۳'};
+    const invalidTitle='شرکت نامعتبر '+officialNumber;
+    await change('create',{title:invalidTitle},{status:422});
+    for (const own_company_id of ['3','4','99999']) {
+        await change('create',{title:invalidTitle,own_company_id},{status:422});
+    }
+    assert.equal((await call('list',{search:invalidTitle})).total,0);
+    const ownCompany=lookups.companies.find(company=>company.id==='1');
+    const body={title:'=HYPERLINK("unsafe") قرارداد آزمون',request_id:request(),official_number:officialNumber+'/۱۲۳',own_company_id:ownCompany.id};
     let contract=await call('create',body);
     const id=contract.id;
     assert.match(id,/^\d+$/);
     assert.equal((await call('create',body)).id,id);
+    const parties=(await call('get',{contract_id:id})).parties;
+    assert.equal(parties.length,1);
+    assert.deepEqual([parties[0].kind,parties[0].side,parties[0].reference_id,parties[0].name],
+        ['company','ours',ownCompany.id,ownCompany.name]);
+    assert.deepEqual((await call('list',{search:contract.code})).items[0].own_companies,[{id:ownCompany.id,name:ownCompany.name}]);
     await call('create',{...body,title:'Other'},{status:409});
-    const second=await change('create',{title:'پروندهٔ دوم'});
+    const second=await change('create',{title:'پروندهٔ دوم',own_company_id:'2'});
     const fields={contract_id:id,lock_version:contract.lock_version};
     contract=await change('update',{...fields,starts_fa:'۱۴۰۲/۰۱/۰۱',ends_fa:'۱۴۰۲/۰۲/۰۱',legal_status:'active'});
     assert.equal(contract.time_status,'expired'); assert.equal(contract.legal_status,'active');
@@ -76,8 +88,6 @@ async function main() {
     assert.deepEqual(await call('download',{contract_id:id,version_id:version},{actor:'reader'}),pdf);
     const document=await change('set_current_version',{contract_id:id,document_id:doc.id,version_id:version,lock_version:uploaded.lock_version});
     await change('delete_version',{contract_id:id,document_id:doc.id,version_id:version,lock_version:document.lock_version,reason:'آزمون'},{status:409});
-    await change('party_create',{contract_id:id,lock_version:contract.lock_version,side:'ours',kind:'company',reference_id:'1'});
-    contract=(await call('get',{contract_id:id})).contract;
     await change('party_create',{contract_id:id,lock_version:contract.lock_version,side:'other',kind:'manual',name:'طرف آزمون'});
     contract=(await call('get',{contract_id:id})).contract;
     const keys=['official_number','signed_fa','starts_fa','ends_fa','notice_fa','amount','signature_status','parties'];
@@ -100,6 +110,8 @@ async function main() {
     const extra=await change('document_create',{contract_id:id,title:'مدرک قابل تفکیک',role_code:'attachment'});
     const preview=await call('structure_preview',{operation:'split',contract_id:id,document_ids:[extra.id]});
     const split=await change('split',{contract_id:id,document_ids:[extra.id],title:'تفکیک آزمون',revision:preview.revision,contract_version:preview.source.lock_version,confirmed:true});
+    const splitCode='CTR-'+split.target_id.padStart(8,'0');
+    assert.deepEqual((await call('list',{search:splitCode})).items[0].own_companies,[]);
     const seed=(await call('get',{contract_id:id})).contract;
     const mergePreview=await call('structure_preview',{operation:'merge',contract_id:split.target_id,target_id:id});
     await change('merge',{contract_id:split.target_id,target_id:id,revision:mergePreview.revision,

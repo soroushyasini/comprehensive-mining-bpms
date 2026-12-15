@@ -62,6 +62,14 @@
     };
     const opts = keys => keys.split(' ').map(k => [k,status[k] || k]);
     const names = rows => rows.map(r => [r.id,r.name || r.title]);
+    const companyBrandKey = name => name.toLowerCase().replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[^\p{L}\p{N}]+/gu,'');
+    const companyBrands = new Map([
+        ['سرمایه‌گذاری و توسعه معادن شرق (امیدکو)','امیدکو','#87C826'],
+        ['کاوش گستر امین','کاوش گستر امین','#3EB283'],
+        ['Emidco Metal','امیدکو متال','#80CC28'],
+        ['معدن کاران مس میامی','مس میامی','#A22B3C'],
+        ['معدن مس تپه سیاه سبزوار','مس تپه سیاه','#297270']
+    ].map(([name,caption,color])=>[companyBrandKey(name),[caption,color]]));
     const users = () => lookups.users.map(u => [u.uid,u.name.trim() || u.username]);
     const owner = uid => (users().find(pair => pair[0] === uid) || [null,uid || ''])[1];
     const faToday = () => UI.todayFromGregorian(today);
@@ -114,6 +122,12 @@
             : ['provisional','needs_review','today','upcoming','quarantine','returned'].includes(key) ? 'attention'
             : ['overdue','expired','blocked','deleted','rejected'].includes(key) ? 'danger' : 'neutral';
         return $('<span class="ct-badge">').attr('data-tone',tone).text(text || value(key,true));
+    }
+    function companyBadge(company) {
+        const [caption,color] = companyBrands.get(companyBrandKey(company.name)) || [company.name,'#757d72'];
+        const badge = $('<span class="ct-company-badge" dir="auto">').attr('title',company.name).text(caption);
+        badge[0].style.setProperty('--ct-company-color',color);
+        return badge;
     }
     function bidi(text, direction='ltr') {
         return $('<bdi class="ct-token">').attr('dir',direction).text(value(text));
@@ -490,15 +504,21 @@
             form.append(disclosure('اطلاعات تکمیلی',fieldGrid(extra,row)));
             form[0].addEventListener('invalid',event=>{const group=event.target.closest('details');if(group)group.open=true;},true);
         } else {
-            if (parent) form.append(paragraph('قرارداد مادر · '+parent.title).addClass('ct-field-note'));
-            form.append(paragraph('برای شروع، عنوان کافی است. مدارک و اطلاعات دیگر را بعداً هم می‌توانید اضافه کنید.').addClass('ct-field-note'),
-                fieldGrid([mainSpecs[0],mainSpecs[1],mainSpecs[2]],{}));
-            if(caps.can_update) form.append(field(['counterparty_name','text',[],false,'طرف قرارداد (اختیاری)'],''),
-                paragraph('نام واردشده به‌عنوان طرف موقت پرونده ثبت می‌شود. انتخاب شخص یا شرکت از اطلاعات پایه، در مشخصات پرونده ممکن است.').addClass('ct-field-note'));
+            if (parent) form.append(paragraph('قرارداد مادر · '+parent.contract.title).addClass('ct-field-note'));
+            const companies=(lookups.companies || []).filter(company=>Number(company.is_active)===1);
+            const parentCompanyIds=new Set((parent?.parties || []).filter(p=>p.side==='ours'&&p.kind==='company'&&p.reference_id)
+                .map(p=>String(p.reference_id)));
+            const suggested=parentCompanyIds.size===1 ? companies.find(company=>parentCompanyIds.has(String(company.id))) : null;
+            form.append(paragraph('برای شروع، عنوان و شرکت خودی را وارد کنید. مدارک و اطلاعات دیگر را بعداً هم می‌توانید اضافه کنید.').addClass('ct-field-note'),
+                fieldGrid([mainSpecs[0],['own_company_id','select',names(companies),true,'شرکت خودی'],mainSpecs[1],mainSpecs[2]],
+                    {own_company_id:suggested?.id}));
+            if(!companies.length) form.append(paragraph('برای ثبت قرارداد، یک شرکت فعال در اطلاعات پایه لازم است.').addClass('ct-field-note'));
+            if(caps.can_update) form.append(field(['counterparty_name','text',[],false,'طرف مقابل (اختیاری)'],''),
+                paragraph('نام واردشده به‌عنوان طرف مقابل موقت ثبت می‌شود. انتخاب شخص یا شرکت از اطلاعات پایه در مشخصات پرونده ممکن است.').addClass('ct-field-note'));
         }
         box.append(submit(form,async values=>{
             const response=await write(row?'update':'create',row?{...values,contract_id:row.id,lock_version:row.lock_version}
-                :{...values,request_id:requestId,...(parent?{parent_id:parent.id}:{})});
+                :{...values,request_id:requestId,...(parent?{parent_id:parent.contract.id}:{})});
             if(!row){active='case';tab='documents';caseId=response.data.id;historyCategory=null;}
             if(values.contract_type && !lookups.contract_types.includes(values.contract_type))lookups.contract_types.push(values.contract_type);
         }));
@@ -529,15 +549,17 @@
             const total=Number(data.total),recover=query.archive==='deleted'&&caps.can_update&&caps.can_delete;
             results.empty().append($('<p class="ct-results" tabindex="-1" role="status">').text(total?UI.persianDigits(listOffset+1)+' تا '+UI.persianDigits(listOffset+data.items.length)+' از '+UI.persianDigits(total)+' پرونده':'۰ پرونده'));
             if(!data.items.length){results.append(emptyState('پرونده‌ای پیدا نشد.','عبارت جست‌وجو یا فیلترها را تغییر دهید.'));return;}
-            const list=$('<div class="ct-archive-list">').append($('<div class="ct-list-head" aria-hidden="true">').append(['پرونده','طرف قرارداد','مدارک','تاریخ قرارداد',''].map(t=>$('<span>').text(t))));
+            const list=$('<div class="ct-archive-list">').append($('<div class="ct-list-head" aria-hidden="true">').append(['پرونده','طرف مقابل','مدارک','تاریخ قرارداد',''].map(t=>$('<span>').text(t))));
             for(const row of data.items){
+                const companies=row.own_companies || [];
                 const name=$('<div class="ct-file-identity">').append($('<div class="ct-folder">').append(icon('folder')),
                     $('<div>').append(row.deleted_at?$('<strong>').text(row.title):caseLink(row.id,row.title),
-                        $('<div class="ct-record-sub">').append(bidi(row.official_number || row.code,'auto'),
+                        $('<div class="ct-record-sub">').append(companies.length ? companies.map(companyBadge) :
+                            $('<span>').text('شرکت خودی ثبت نشده'),bidi(row.official_number || row.code,'auto'),
                             row.review_status==='provisional'?badge('provisional','اطلاعات بررسی‌نشده'):row.review_status==='needs_review'?badge('needs_review'):null,
                             row.archived_at?badge('archived'):null)));
                 list.append($('<article class="ct-contract-row">').append(name,
-                    $('<div class="ct-party-cell">').text(row.counterparty || 'طرف ثبت نشده'),
+                    $('<div class="ct-party-cell">').text(row.counterparty || 'طرف مقابل ثبت نشده'),
                     $('<div class="ct-docs-cell">').append(Number(row.file_count)?UI.persianDigits(row.document_count)+' مدرک':badge('provisional','بدون فایل')),
                     $('<div class="ct-list-date">').append(bidi(row.signed_fa?UI.persianDigits(row.signed_fa):'ثبت نشده')),
                     $('<div class="ct-open-cell">').append(recover?button('بازیابی',async()=>{await write('restore',{contract_id:row.id,lock_version:row.lock_version});await render();}):
@@ -1157,7 +1179,7 @@
                         submit($('<form>'),()=>write('relationship_set',{...caseParams(),parent_id:null}),'برداشتن رابطه'));
                 }));
         } else {
-            if (caps.can_create&&caps.can_update) actions.append(button('ثبت قرارداد فرزند',t=>contractEditor(null,t,row),'ct-soft'));
+            if (caps.can_create&&caps.can_update) actions.append(button('ثبت قرارداد فرزند',t=>contractEditor(null,t,detail),'ct-soft'));
             if (caps.can_update&&!relationship.has_children) actions.append(button('انتخاب قرارداد مادر',t=>parentEditor(row,relationship,t)));
             if (relationship.has_children) {
                 return get('child_list',{contract_id:row.id,offset}).then(result=>{

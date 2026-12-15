@@ -20,14 +20,15 @@ function ct_delete_record($entity,$row,$reason,$contract)
     return $after;
 }
 
-function ct_party($input,$contract)
+function ct_party($input,$contract,$activeCompanyOnly = false)
 {
     $kind = ct_enum($input['kind'] ?? null,['company','person','manual']);
     $reference = $kind === 'manual' ? null : ct_id($input['reference_id'] ?? null);
     $party = null;
-    if ($kind === 'company') $party = ct_one('SELECT name_fa AS name,national_id,registration_number FROM emcore_companies WHERE id=? AND deleted_at IS NULL',[$reference]);
+    if ($kind === 'company') $party = ct_one('SELECT name_fa AS name,national_id,registration_number FROM emcore_companies WHERE id=? AND deleted_at IS NULL'.
+        ($activeCompanyOnly ? ' AND is_active=1' : ''),[$reference]);
     if ($kind === 'person') $party = ct_one("SELECT CONCAT_WS(' ',first_name,last_name) AS name,national_id,address FROM emcore_persons WHERE id=? AND deleted_at IS NULL",[$reference]);
-    if ($reference && !$party) ct_fail(422,'طرف انتخاب‌شده در اطلاعات پایه موجود نیست');
+    if ($reference && !$party) ct_fail(422,$activeCompanyOnly ? 'شرکت خودی را از فهرست شرکت‌های فعال انتخاب کنید' : 'طرف انتخاب‌شده در اطلاعات پایه موجود نیست');
     $values = ['contract_id'=>$contract,'kind'=>$kind,'reference_id'=>$reference,
         'side'=>ct_enum($input['side'] ?? null,['ours','other']),
         'role_name'=>ct_text($input['role_name'] ?? null,100)];
@@ -44,7 +45,12 @@ function ct_contract_write($action,$input,$row)
         $name=ct_text($input['counterparty_name'] ?? null,250);
         $parent=ct_id($input['parent_id'] ?? null,true);
         if ($name!==null || $parent!==null) emcore_require_permission('contracts','update');
+        $company=ct_id($input['own_company_id'] ?? null,true);
+        if ($company===null) ct_fail(422,'انتخاب شرکت خودی الزامی است');
+        $ownParty=ct_party(['kind'=>'company','side'=>'ours','reference_id'=>$company],null,true);
         $created=ct_create_record('contracts',ct_contract_fields($input,null),null);
+        $ownParty['contract_id']=$created['id'];
+        ct_create_record('parties',$ownParty,$created['id'],false);
         if ($name!==null) ct_create_record('parties',ct_party(['kind'=>'manual','side'=>'other','name'=>$name],$created['id']),$created['id'],false);
         return $parent===null ? ct_contract_view($created)
             : ct_project_set_parent(['parent_id'=>$parent,'lock_version'=>$created['lock_version']],$created);

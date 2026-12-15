@@ -7,7 +7,7 @@ function ct_lookups()
         'users'=>ct_all("SELECT u.USR_UID AS uid, CONCAT_WS(' ',u.USR_FIRSTNAME,u.USR_LASTNAME) AS name,u.USR_USERNAME AS username
              FROM USERS u JOIN emcore_user_permissions p ON p.usr_uid=u.USR_UID
              WHERE u.USR_STATUS='ACTIVE' AND p.module_key='contracts' AND p.can_read=1 ORDER BY name,u.USR_UID"),
-        'companies'=>ct_all('SELECT id,name_fa AS name FROM emcore_companies WHERE deleted_at IS NULL ORDER BY name_fa,id'),
+        'companies'=>ct_all('SELECT id,name_fa AS name,is_active FROM emcore_companies WHERE deleted_at IS NULL ORDER BY name_fa,id'),
         'persons'=>ct_all("SELECT id,CONCAT_WS(' ',first_name,last_name) AS name FROM emcore_persons WHERE deleted_at IS NULL ORDER BY name,id"),
         'mines'=>ct_all('SELECT id,mine_name AS name FROM emcore_mines WHERE deleted_at IS NULL ORDER BY mine_name,id'),
         'actor_uid'=>ct_actor(),'extensions'=>['pdf','doc','docx','xls','xlsx','jpg','jpeg','png','bmp'],
@@ -74,7 +74,21 @@ function ct_list($input)
         (SELECT COUNT(*) FROM emcore_contract_documents d WHERE d.contract_id=c.id) AS document_count,
         (SELECT COUNT(*) FROM emcore_contract_versions v JOIN emcore_contract_documents d ON d.id=v.document_id WHERE d.contract_id=c.id AND v.deleted_at IS NULL) AS file_count
         FROM emcore_contracts c WHERE $where ORDER BY $order LIMIT $limit OFFSET $offset",$args);
-    return ['items'=>array_map('ct_contract_view',$rows),'total'=>(int)$total['total'],'offset'=>$offset];
+    $companiesByContract = [];
+    if ($rows) {
+        $ids = array_column($rows,'id');
+        $slots = implode(',',array_fill(0,count($ids),'?'));
+        $companies = ct_all("SELECT contract_id,reference_id,name FROM emcore_contract_parties
+            WHERE contract_id IN ($slots) AND side='ours' AND kind='company' AND reference_id IS NOT NULL ORDER BY id",$ids);
+        foreach ($companies as $company) {
+            $companiesByContract[$company['contract_id']][$company['reference_id']] = ['id'=>$company['reference_id'],'name'=>$company['name']];
+        }
+    }
+    $items = array_map(static function ($row) use ($companiesByContract) {
+        $row['own_companies'] = array_values($companiesByContract[$row['id']] ?? []);
+        return ct_contract_view($row);
+    },$rows);
+    return ['items'=>$items,'total'=>(int)$total['total'],'offset'=>$offset];
 }
 
 function ct_detail($id)
