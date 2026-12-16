@@ -248,6 +248,16 @@ const pdf=Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF');
   const companyBadge=readPage.locator('.ct-contract-row .ct-record-sub .ct-company-badge');
   await expect(companyBadge).toHaveText('امیدکو');
   assert.equal(await companyBadge.evaluate(badge=>getComputedStyle(badge,'::before').backgroundColor),'rgb(135, 200, 38)');
+  for (const width of [320,390,1456]) {
+   await readPage.setViewportSize({width,height:840});
+   const label=await companyBadge.evaluate(badge=>{
+    const range=document.createRange();
+    range.selectNodeContents(badge);
+    return {lines:range.getClientRects().length,fits:badge.scrollWidth<=badge.clientWidth+1};
+   });
+   assert.deepEqual(label,{lines:1,fits:true},'company badge fits '+width);
+  }
+  await readPage.setViewportSize({width:390,height:840});
   await readPage.getByRole('button',{name:'مشاهده',exact:true}).click();
   await expect(readPage.locator('.ct-library-row')).toHaveCount(4);assert.equal(await readPage.getByRole('button',{name:'افزودن مدارک',exact:true}).count(),0);assert.equal(await readPage.getByRole('button',{name:'نسخهٔ جدید',exact:true}).count(),0);
   await expect(readPage.locator('.ct-library-row').getByRole('button',{name:/پیوند نامه/})).toHaveCount(0);

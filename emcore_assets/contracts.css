@@ -367,9 +367,7 @@
 .emcore-contracts .ct-record-sub{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:14px;color:var(--ct-muted);margin-top:5px;overflow-wrap:anywhere}
 .emcore-contracts .ct-record-sub .ct-token{font-size:13px}
 .emcore-contracts .ct-company-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+    display: inline-block;
     max-width: 100%;
     padding: 2px 7px;
     border: 1px solid var(--ec-line);
@@ -380,12 +378,17 @@
     color: var(--ec-ink);
     font-size: 13px;
     font-weight: 700;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 .emcore-contracts .ct-company-badge::before {
     content: "";
-    flex: 0 0 7px;
+    display: inline-block;
+    width: 7px;
     height: 7px;
+    margin-inline-end: 6px;
+    vertical-align: middle;
     border-radius: 50%;
     background: var(--ct-company-color);
 }
