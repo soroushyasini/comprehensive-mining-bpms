@@ -24,7 +24,7 @@ function ct_project_set_parent($input,$child)
         if ((string)$parentId === (string)$childId) ct_fail(422,'پرونده نمی‌تواند مادر خودش باشد');
         $parent = ct_row('contracts',$parentId,null,true);
         if ($parent['merged_into'] || ct_project_link_exists($parentId,'child',true) || ct_project_link_exists($childId,'parent',true)) {
-            ct_fail(409,'در این بایگانی قرارداد مادر و فرزند در دو سطح ثبت می‌شوند');
+            ct_fail(409,'در این بایگانی رابطهٔ قرارداد مادر و جانبی در دو سطح ثبت می‌شود');
         }
         ct_query('INSERT INTO emcore_contract_parents(child_id,parent_id) VALUES(?,?)
             ON DUPLICATE KEY UPDATE parent_id=VALUES(parent_id)',[$childId,$parentId]);

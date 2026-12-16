@@ -81,7 +81,7 @@ function ct_contract_write($action,$input,$row)
         case 'delete':
             if ($row['hold_reason'] !== null) ct_fail(409,'پرونده دارای منع امحا است');
             if (ct_project_link_exists($id,'parent',true) || ct_project_link_exists($id,'child',true)) {
-                ct_fail(409,'برای حذف پرونده ابتدا رابطهٔ مادر و فرزند را بردارید');
+                ct_fail(409,'برای حذف پرونده ابتدا رابطهٔ مادر و جانبی را بردارید');
             }
             return ct_contract_view(ct_delete_record('contracts',$row,$input['reason'] ?? null,$id));
         case 'restore':

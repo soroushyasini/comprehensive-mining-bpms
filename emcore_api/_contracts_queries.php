@@ -35,6 +35,7 @@ function ct_list_scope($input)
         $where[]='c.deleted_at IS NULL';
         if (!in_array($archive,['all','merged'],true)) $where[]='c.archived_at IS '.($archive==='current'?'NULL':'NOT NULL');
     }
+    $archiveConditions = count($where);
     foreach (['review_status','legal_status','contract_type','owner_uid'] as $field) {
         $value = ct_text($input[$field] ?? null,80);
         if ($value!==null) { $where[] = 'c.'.$field.'=?'; $args[]=$value; }
@@ -61,19 +62,35 @@ function ct_list_scope($input)
     }
     $sort = ct_enum($input['sort'] ?? null,['id','title','official_number','ends_on','updated_at'],'id');
     $direction = ct_enum($input['direction'] ?? null,['asc','desc'],'desc');
-    return [implode(' AND ',$where),$args,'c.'.$sort.' '.$direction.',c.id '.$direction];
+    $canGroup = $archive==='all' && count($where)===$archiveConditions;
+    return [implode(' AND ',$where),$args,'c.'.$sort.' '.$direction.',c.id '.$direction,$canGroup];
 }
 
 function ct_list($input)
 {
     [$limit,$offset] = ct_page($input);
-    [$where,$args,$order] = ct_list_scope($input);
-    $total = ct_one("SELECT COUNT(*) AS total FROM emcore_contracts c WHERE $where",$args);
-    $rows = ct_all("SELECT c.*,
+    [$where,$args,$order,$canGroup] = ct_list_scope($input);
+    $parentId = ct_id($input['parent_id'] ?? null,true);
+    $grouped = ($input['grouped'] ?? false)===true && $canGroup && $parentId===null;
+    $from = 'FROM emcore_contracts c
+        LEFT JOIN emcore_contract_parents relation ON relation.child_id=c.id
+        LEFT JOIN emcore_contracts mother ON mother.id=relation.parent_id AND mother.deleted_at IS NULL AND mother.merged_into IS NULL';
+    if ($parentId!==null) {
+        ct_row('contracts',$parentId);
+        $where .= ' AND mother.id=?';
+        $args[] = $parentId;
+    } elseif ($grouped) {
+        $where .= ' AND mother.id IS NULL';
+    }
+    $childCount = $grouped ? "(SELECT COUNT(*) FROM emcore_contract_parents children
+        JOIN emcore_contracts child ON child.id=children.child_id
+        WHERE children.parent_id=c.id AND child.deleted_at IS NULL AND child.merged_into IS NULL)" : '0';
+    $total = ct_one("SELECT COUNT(*) AS total $from WHERE $where",$args);
+    $rows = ct_all("SELECT c.*,mother.id AS parent_id,mother.title AS parent_title,$childCount AS child_count,
         (SELECT GROUP_CONCAT(p.name ORDER BY p.id SEPARATOR '، ') FROM emcore_contract_parties p WHERE p.contract_id=c.id AND p.side='other') AS counterparty,
         (SELECT COUNT(*) FROM emcore_contract_documents d WHERE d.contract_id=c.id) AS document_count,
         (SELECT COUNT(*) FROM emcore_contract_versions v JOIN emcore_contract_documents d ON d.id=v.document_id WHERE d.contract_id=c.id AND v.deleted_at IS NULL) AS file_count
-        FROM emcore_contracts c WHERE $where ORDER BY $order LIMIT $limit OFFSET $offset",$args);
+        $from WHERE $where ORDER BY $order LIMIT $limit OFFSET $offset",$args);
     $companiesByContract = [];
     if ($rows) {
         $ids = array_column($rows,'id');
@@ -88,7 +105,7 @@ function ct_list($input)
         $row['own_companies'] = array_values($companiesByContract[$row['id']] ?? []);
         return ct_contract_view($row);
     },$rows);
-    return ['items'=>$items,'total'=>(int)$total['total'],'offset'=>$offset];
+    return ['items'=>$items,'total'=>(int)$total['total'],'offset'=>$offset,'grouped'=>$grouped];
 }
 
 function ct_detail($id)

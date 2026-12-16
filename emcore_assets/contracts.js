@@ -495,7 +495,7 @@
             .append($('<summary>').text(title),$('<div class="ct-disclosure-content">').append(content));
     }
     function contractEditor(row,trigger,parent=null) {
-        openDialog(row ? 'ویرایش مشخصات' : parent ? 'ثبت قرارداد فرزند' : 'ثبت قرارداد',trigger);
+        openDialog(row ? 'ویرایش مشخصات' : parent ? 'ثبت قرارداد جانبی' : 'ثبت قرارداد',trigger);
         const form=$('<form class="ct-contract-form">');
         const requestId=UI.requestId();
         if (row) {
@@ -525,9 +525,76 @@
     }
     const listDefaults={archive:'all',sort:'id',direction:'desc'};
     const listPageSize=25;
+    const expandedContractGroups=new Set();
+    function contractListRow(row,{folder=null,recover=false,showParent=false}={}) {
+        const companies=row.own_companies || [];
+        const identity=$('<div>').append(
+            row.deleted_at?$('<strong>').text(row.title):caseLink(row.id,row.title),
+            $('<div class="ct-record-sub">').append(companies.length ? companies.map(companyBadge) :
+                $('<span>').text('شرکت خودی ثبت نشده'),bidi(row.official_number || row.code,'auto'),
+                row.review_status==='provisional'?badge('provisional','اطلاعات بررسی‌نشده'):row.review_status==='needs_review'?badge('needs_review'):null,
+                row.archived_at?badge('archived'):null),
+            showParent&&row.parent_title ? paragraph('قرارداد مادر · '+row.parent_title).addClass('ct-list-parent') : null);
+        return $('<article class="ct-contract-row">').append(
+            $('<div class="ct-file-identity">').append(folder,identity),
+            $('<div class="ct-party-cell">').text(row.counterparty || 'طرف مقابل ثبت نشده'),
+            $('<div class="ct-docs-cell">').append(Number(row.file_count)?UI.persianDigits(row.document_count)+' مدرک':badge('provisional','بدون فایل')),
+            $('<div class="ct-list-date">').append(bidi(row.signed_fa?UI.persianDigits(row.signed_fa):'ثبت نشده')),
+            $('<div class="ct-open-cell">').append(recover?button('بازیابی',async()=>{await write('restore',{contract_id:row.id,lock_version:row.lock_version});await render();}):
+                row.deleted_at?null:button('مشاهده',()=>navigate('case',row.id),'ct-soft')));
+    }
+    function groupedContractRow(row,{sort,direction}) {
+        const count=Number(row.child_count);
+        const group=$('<div class="ct-contract-group">');
+        if(!count) return group.append(contractListRow(row,{folder:$('<span class="ct-folder" aria-hidden="true">').append(icon('folder'))}));
+
+        const childId='ct-side-contracts-'+row.id;
+        const children=$('<div class="ct-side-contracts" role="group">').attr({id:childId,'aria-label':'قراردادهای جانبیِ '+row.title});
+        const list=$('<div>');
+        const feedback=$('<p class="ct-side-feedback" role="status">');
+        const more=button('نمایش قراردادهای جانبی بیشتر',loadChildren,'ct-text-link').prop('hidden',true);
+        let offset=0, loaded=false, loading=false;
+        async function loadChildren() {
+            if(loading) return;
+            loading=true;
+            more.attr('aria-disabled','true');
+            feedback.text('در حال بارگیری قراردادهای جانبی…');
+            try {
+                const data=await get('list',{parent_id:row.id,archive:'all',sort,direction,offset,limit:listPageSize});
+                const newRows=data.items.map(child=>contractListRow(child));
+                list.append(newRows);
+                offset+=newRows.length;
+                loaded=true;
+                feedback.text(offset ? '' : 'قرارداد جانبی قابل نمایش نیست.');
+                if(document.activeElement===more[0]&&newRows.length) newRows[0].find('button').first().trigger('focus');
+                more.text('نمایش قراردادهای جانبی بیشتر').prop('hidden',!newRows.length||offset>=Number(data.total));
+            } catch(error) {
+                feedback.text(errorText(error));
+                more.text('تلاش دوباره').prop('hidden',false);
+            } finally {
+                loading=false;
+                more.removeAttr('aria-disabled');
+            }
+        }
+        const toggle=button('',()=>{
+            if(expandedContractGroups.has(row.id)) expandedContractGroups.delete(row.id);
+            else expandedContractGroups.add(row.id);
+            showExpanded();
+        },'ct-folder').attr({'aria-label':UI.persianDigits(count)+' قرارداد جانبی، '+row.title,'aria-controls':childId})
+            .append(icon('folder'),$('<span class="ct-folder-count" aria-hidden="true">').text(UI.persianDigits(count)));
+        function showExpanded() {
+            const expanded=expandedContractGroups.has(row.id);
+            toggle.attr('aria-expanded',String(expanded));
+            children.prop('hidden',!expanded);
+            if(expanded&&!loaded) loadChildren();
+        }
+        group.append(contractListRow(row,{folder:toggle}),children.append(list,feedback,more));
+        showExpanded();
+        return group;
+    }
     async function listView(target) {
         const query={...listDefaults,...filters};
-        const result=await get('list',{...query,offset:listOffset,limit:listPageSize});
+        const result=await get('list',{...query,grouped:true,offset:listOffset,limit:listPageSize});
         const form=$('<form class="ct-filter-panel">');
         const search=field(['search','search',[],false,'جست‌وجوی قراردادها'],query.search);
         search.addClass('ct-searchbox').find('input').attr({placeholder:'عنوان، شماره، کد یا طرف قرارداد…',autocomplete:'off',maxlength:250});
@@ -547,24 +614,10 @@
         const paint=data=>{
             clear.prop('hidden',!Object.keys(query).some(key=>query[key] && query[key]!==listDefaults[key]));
             const total=Number(data.total),recover=query.archive==='deleted'&&caps.can_update&&caps.can_delete;
-            results.empty().append($('<p class="ct-results" tabindex="-1" role="status">').text(total?UI.persianDigits(listOffset+1)+' تا '+UI.persianDigits(listOffset+data.items.length)+' از '+UI.persianDigits(total)+' پرونده':'۰ پرونده'));
+            results.empty().append($('<p class="ct-results" tabindex="-1" role="status">').text(total?UI.persianDigits(listOffset+1)+' تا '+UI.persianDigits(listOffset+data.items.length)+' از '+UI.persianDigits(total)+(data.grouped?' پرونده در سطح اول':' پرونده'):'۰ پرونده'));
             if(!data.items.length){results.append(emptyState('پرونده‌ای پیدا نشد.','عبارت جست‌وجو یا فیلترها را تغییر دهید.'));return;}
             const list=$('<div class="ct-archive-list">').append($('<div class="ct-list-head" aria-hidden="true">').append(['پرونده','طرف مقابل','مدارک','تاریخ قرارداد',''].map(t=>$('<span>').text(t))));
-            for(const row of data.items){
-                const companies=row.own_companies || [];
-                const name=$('<div class="ct-file-identity">').append($('<div class="ct-folder">').append(icon('folder')),
-                    $('<div>').append(row.deleted_at?$('<strong>').text(row.title):caseLink(row.id,row.title),
-                        $('<div class="ct-record-sub">').append(companies.length ? companies.map(companyBadge) :
-                            $('<span>').text('شرکت خودی ثبت نشده'),bidi(row.official_number || row.code,'auto'),
-                            row.review_status==='provisional'?badge('provisional','اطلاعات بررسی‌نشده'):row.review_status==='needs_review'?badge('needs_review'):null,
-                            row.archived_at?badge('archived'):null)));
-                list.append($('<article class="ct-contract-row">').append(name,
-                    $('<div class="ct-party-cell">').text(row.counterparty || 'طرف مقابل ثبت نشده'),
-                    $('<div class="ct-docs-cell">').append(Number(row.file_count)?UI.persianDigits(row.document_count)+' مدرک':badge('provisional','بدون فایل')),
-                    $('<div class="ct-list-date">').append(bidi(row.signed_fa?UI.persianDigits(row.signed_fa):'ثبت نشده')),
-                    $('<div class="ct-open-cell">').append(recover?button('بازیابی',async()=>{await write('restore',{contract_id:row.id,lock_version:row.lock_version});await render();}):
-                        row.deleted_at?null:button('مشاهده',()=>navigate('case',row.id),'ct-soft'))));
-            }
+            list.append(data.items.map(row=>data.grouped ? groupedContractRow(row,query) : contractListRow(row,{recover,showParent:true})));
             results.append(list);
             pager(results,listOffset,listOffset+listPageSize<total,offset=>{listOffset=offset;lastListFocus='results';return render();});
         };
@@ -573,7 +626,7 @@
             if(!document.contains(form[0]))return;
             const currentRequest=++requestEpoch;
             filters=readForm(form);filters.search=filters.search.trim();Object.assign(query,filters);listOffset=0;
-            try {const data=await get('list',{...query,offset:0,limit:listPageSize});if(currentRequest===requestEpoch&&document.contains(form[0]))paint(data);}
+            try {const data=await get('list',{...query,grouped:true,offset:0,limit:listPageSize});if(currentRequest===requestEpoch&&document.contains(form[0]))paint(data);}
             catch(error){if(currentRequest===requestEpoch)message(errorText(error),true);}
         };
         form.append($('<div class="ct-search-line">').append(search,type,toggle),advanced,clear);
@@ -889,7 +942,7 @@
         openDialog(row?'ویرایش یادآوری':'افزودن یادآوری',trigger);
         const form=fieldsForm([['title','text',[],true,'عنوان یادآوری'],['category_id','select',categoryOptions(row),true],
             ['due_fa','date'],['owner_uid','participant',[],true]],row||{owner_uid:caseData.contract.owner_uid});
-        if(!row&&!caseData.relationships.parent) {
+        if(!row) {
             const sajatTitle='بارگذاری قرارداد در سامانهٔ ساجات';
             const template=field(['reminder_template','select',[['sajat','بارگذاری در ساجات']],false,'موضوع آماده']);
             const title=form.find('[name=title]');
@@ -1179,13 +1232,12 @@
                         submit($('<form>'),()=>write('relationship_set',{...caseParams(),parent_id:null}),'برداشتن رابطه'));
                 }));
         } else {
-            if (caps.can_create&&caps.can_update) actions.append(button('ثبت قرارداد فرزند',t=>contractEditor(null,t,detail),'ct-soft'));
             if (caps.can_update&&!relationship.has_children) actions.append(button('انتخاب قرارداد مادر',t=>parentEditor(row,relationship,t)));
             if (relationship.has_children) {
                 return get('child_list',{contract_id:row.id,offset}).then(result=>{
-                    section.append(table(['قرارداد فرزند','پیمانکار','تاریخ پایان'],result.items.map(child=>[
+                    section.append(table(['قرارداد جانبی','پیمانکار','تاریخ پایان'],result.items.map(child=>[
                         caseLink(child.id,child.title),value(child.contractor),bidi(child.ends_fa?UI.persianDigits(child.ends_fa):null)
-                    ]),{name:'قراردادهای فرزند'}));
+                    ]),{name:'قراردادهای جانبی'}));
                     pager(section,offset,result.more,position=>render(position));
                     target.append(section);
                 });
@@ -1512,10 +1564,10 @@
         pager(target,offset,list.more,position=>render(position,secondary));
         if(detail.relationships.has_children) {
             const children=await get('child_statement_list',{contract_id:id,offset:secondary});
-            target.append(heading('صورت‌وضعیت‌های قراردادهای فرزند'),
-                table(['قرارداد فرزند','پیمانکار','شماره','پایان بازه'],children.items.map(item=>[
+            target.append(heading('صورت‌وضعیت‌های قراردادهای جانبی'),
+                table(['قرارداد جانبی','پیمانکار','شماره','پایان بازه'],children.items.map(item=>[
                     caseLink(item.contract_id,item.contract_title),value(item.contractor),statementLink(item),bidi(item.period_to_fa?UI.persianDigits(item.period_to_fa):null)
-                ]),{name:'صورت‌وضعیت‌های قراردادهای فرزند',emptyTitle:'فرزندان هنوز صورت‌وضعیتی ندارند.'}));
+                ]),{name:'صورت‌وضعیت‌های قراردادهای جانبی',emptyTitle:'قراردادهای جانبی هنوز صورت‌وضعیتی ندارند.'}));
             pager(target,secondary,children.more,position=>render(offset,position));
         }
     }
@@ -1534,11 +1586,14 @@
             caps.can_update&&!row.merged_into&&row.review_status!=='verified'&&iconButton('بازبینی پرونده',verifyDialog,'check','ct-soft'));
         const meta=$('<div class="ct-case-meta">').append($('<span>').text(detail.parties.filter(p=>p.side==='other').map(p=>p.name).join('، ')||'طرف قرارداد ثبت نشده'),
             bidi(row.official_number||row.code,'auto'),review,row.archived_at?badge('archived'):null);
-        if(detail.relationships.parent)meta.append(caseLink(detail.relationships.parent.id,'قرارداد مادر · '+detail.relationships.parent.title));
+        const parent=detail.relationships.parent;
+        if(parent)meta.append(button('قرارداد مادر · '+parent.title,()=>navigate('case',parent.id,'spec'),'ct-text-link').attr('dir','auto'));
         if(row.ends_fa)meta.append(badge(row.time_status,'پایان: '+UI.persianDigits(row.ends_fa)));
+        const addSideContract=caps.can_create&&caps.can_update&&!row.merged_into&&!parent
+            &&iconButton('ثبت قرارداد جانبی',t=>contractEditor(null,t,detail),'plus','ct-soft');
         target.append(iconButton('بازگشت به قراردادها',()=>navigate('list'),'back','ct-text-link ct-back'),
             $('<div class="ct-case-header">').append($('<div class="ct-case-identity">').append(heading(row.title).attr('dir','auto'),meta),
-                toolbar(iconButton('دریافت کل پرونده',()=>transfer('export_case',{contract_id:openingId}),'download','ct-text-link'),!row.merged_into&&extras)));
+                toolbar(addSideContract,iconButton('دریافت کل پرونده',()=>transfer('export_case',{contract_id:openingId}),'download','ct-text-link'),!row.merged_into&&extras)));
         if(row.merged_into){target.append(paragraph('این پرونده ادغام شده است.'),caseLink(row.merged_into,'رفتن به پروندهٔ مقصد'));await auditView(target,offset,secondary);return;}
         if(detail.next_action)target.append($('<div class="ct-case-notice">').append(icon('clock'),
             paragraph('یادآوری: '+detail.next_action.title+' · '+(detail.next_action.due_fa?UI.persianDigits(detail.next_action.due_fa):'بدون موعد')),
