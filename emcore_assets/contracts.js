@@ -4,6 +4,8 @@
     if (!root.length || !UI || root.data('contractsMounted')) return;
     root.data('contractsMounted',true);
     const endpoint = '/emcore_api/emcore_contracts.php';
+    const procurementLinks=window.EmcoreContractProcurementLinks;
+    if(procurementLinks)procurementLinks.rememberPanel('contract');
     const body = root.find('.ct-content');
     const nav = root.find('.ct-nav');
     const box = root.find('.ct-dialog-body');
@@ -1258,152 +1260,13 @@
             statementId=result.data.id;
         }));
     }
-    function letterOrganizationPicker(id) {
-        const host=$('<div class="ct-field">').append($('<span>').text('سازمان'));
-        const picker=new UI.ParticipantPicker(host,{
-            label:'سازمان', allowExternal:false, multiple:false,
-            search:term=>api('letter_organizations',{contract_id:id,term}).then(response=>({
-                data:response.data.items.map(org=>({person_key:'organization:'+org.id,organization_id:org.id,name_snapshot:org.name}))
-            }))
+    function letterSearch(id,select,embedded=false) {
+        if(!window.EmcoreCorrespondenceBrowser)throw new Error('فایل انتخاب‌گر مشترک مکاتبات بارگذاری نشده است.');
+        const picker=window.EmcoreCorrespondenceBrowser.create({
+            request:(action,input)=>get(action,{contract_id:id,...input}),onSelect:select,embedded,formatError:errorText
         });
         widgets.push(picker);
-        return {host, picker};
-    }
-    function letterDisplayDate(date) {
-        return /^\d{4}-\d{2}-\d{2}$/.test(date)&&date>'0000-00-00' ? UI.todayFromGregorian(date) : '';
-    }
-    function letterSearchResult(letter,select) {
-        const types={import:'نامهٔ ورودی',export:'نامهٔ خروجی',internal:'نامهٔ داخلی'};
-        const facts=[
-            ['نوع نامه',types[letter.type]],['وضعیت',{'0':'جاری','1':'اتمام'}[letter.status]],
-            ['برچسب',letter.tag],['تاریخ نامهٔ ورودی',letterDisplayDate(letter.inbound_date)]
-        ];
-        const radio=$('<input type="radio" name="letter_choice">').val(letter.id).on('change',()=>select(letter))
-            .on('keydown',event=>{
-                if(event.key!=='Enter')return;
-                event.preventDefault();
-                event.stopPropagation();
-                radio.prop('checked',true).trigger('change');
-            });
-        const compact=$('<span>').append($('<strong dir="auto">').text(letter.subject),
-            $('<small>').append(bidi(UI.persianDigits(letter.registry_number),'auto'),' · ',
-                [letterDisplayDate(letter.date),letter.registry_name,letter.organization].filter(Boolean).join(' · '),
-                letter.inbound_number ? ' · ورودی ' : '',
-                letter.inbound_number&&bidi(UI.persianDigits(letter.inbound_number),'auto')));
-        const detailsList=$('<dl class="ct-letter-facts">');
-        facts.filter(([,text])=>text).forEach(([key,text])=>detailsList.append($('<div>').append($('<dt>').text(key),$('<dd dir="auto">').text(text))));
-        const details=detailsList.children().length ? $('<details class="ct-letter-details">').append(
-            $('<summary>').attr('aria-label','جزئیات نامهٔ '+UI.persianDigits(letter.registry_number)+'، '+letter.registry_name).text('جزئیات'),
-            detailsList) : null;
-        return $('<li class="ct-letter-result">').append($('<label class="ct-letter-choice">').append(radio,compact),details);
-    }
-    function showLetterSelection(selection,letter) {
-        selection.empty().append(letter ? [
-            $('<strong dir="auto">').text(letter.subject),
-            bidi(UI.persianDigits(letter.registry_number),'auto'),letter.registry_name ? ' · '+letter.registry_name : ''
-        ] : 'یک نامه را از نتایج انتخاب کنید.');
-    }
-    function letterSearch(id,select,embedded=false) {
-        const epoch=dialogEpoch;
-        const organization=letterOrganizationPicker(id);
-        const organizationInput=organization.host.find('input[type=search]');
-        const registries=field(['registry_id','select',[],false,'دبیرخانه'],'');
-        const registrySelect=registries.find('select');
-        registrySelect.find('option').first().text('همه');
-        const type=field(['type','select',[['import','نامهٔ ورودی'],['export','نامهٔ خروجی'],['internal','نامهٔ داخلی']],false,'نوع نامه']);
-        type.find('option').first().text('همه');
-        const term=field(['term','search',[],false,'جست‌وجوی نامه']).find('input')
-            .attr({placeholder:'شماره، موضوع یا سازمان',maxlength:150,dir:'auto'}).end();
-        const queryInput=term.find('input');
-        const advancedFields=fieldGrid([
-            ['from_date','text',[],false,'از تاریخ ثبت'],['to_date','text',[],false,'تا تاریخ ثبت'],
-            ['tag','text',[],false,'برچسب'],['status','select',[['0','جاری'],['1','اتمام']],false,'وضعیت'],
-            ['inbound_from','text',[],false,'از تاریخ نامهٔ ورودی'],['inbound_to','text',[],false,'تا تاریخ نامهٔ ورودی']
-        ],{}).removeClass('ct-fields').addClass('ct-letter-advanced-fields');
-        advancedFields.find('input[name$="_date"],input[name^="inbound_"]').attr({placeholder:'سال/ماه/روز',dir:'ltr'});
-        advancedFields.find('option').first().text('همه');
-        const advanced=$('<details class="ct-letter-advanced">').append($('<summary>').text('فیلترهای بیشتر'),advancedFields);
-        const searchButton=embedded ? button('جست‌وجو',()=>search(),'ec-primary') :
-            $('<button type="submit" class="ec-btn ec-primary">').text('جست‌وجو');
-        const clearFilters=button('پاک کردن فیلترها',()=>{
-            searchForm.find('input,select').val('');
-            organization.picker.set([]);
-            queryInput.trigger('focus');
-            return search();
-        },'ct-text-link');
-        const searchForm=$(embedded?'<div class="ct-letter-search" role="search" aria-label="جست‌وجوی نامه">':'<form class="ct-letter-search">').append(
-            $('<div class="ct-letter-search-fields">').append(term,
-                field(['inbound_number','search',[],false,'شمارهٔ نامهٔ ورودی']).find('input').attr({placeholder:'مثلاً ۰۹/۲۰۰۲',maxlength:100,dir:'auto'}).end(),
-                organization.host),
-            $('<div class="ct-letter-filter-bar">').append(
-                $('<div class="ct-letter-secondary-fields">').append(type,registries),
-                $('<div class="ct-letter-search-actions">').append(searchButton,advanced,clearFilters)));
-        const results=$('<ul class="ct-letter-results" aria-label="نتایج جست‌وجوی نامه">');
-        const statusLine=$('<p class="ct-letter-count" role="status">');
-        const feedback=$('<p class="ct-letter-error" role="alert">');
-        const pageControls=$('<div>');
-        let revision=0, query={};
-        async function search(offset=0,fromPager=false) {
-            const current=++revision;
-            const submittedAdvanced=advanced.prop('open');
-            select(null);
-            results.empty();results.scrollTop(0);pageControls.empty();
-            feedback.empty();
-            if(!fromPager) {
-                if(organizationInput.val().trim()) {
-                    statusLine.empty();
-                    organizationInput.attr('aria-invalid','true').trigger('focus');
-                    feedback.text('سازمان را از پیشنهادها انتخاب کنید یا کادر سازمان را پاک کنید.');
-                    return;
-                }
-                organizationInput.removeAttr('aria-invalid');
-                query={...readForm(searchForm),organization_id:organization.picker.get()[0]?.organization_id};
-            }
-            statusLine.text('در حال جست‌وجو…');
-            try {
-                const data=await get('letter_browse',{contract_id:id,...query,offset});
-                if(epoch!==dialogEpoch||current!==revision)return;
-                if(!fromPager&&submittedAdvanced) {
-                    if(advancedFields[0].contains(document.activeElement))searchButton.trigger('focus');
-                    advanced.prop('open',false);
-                }
-                const count=data.items.length;
-                statusLine.text(!count ? 'نامه‌ای با این جست‌وجو پیدا نشد.' : offset||data.more ?
-                    'نتایج '+UI.persianDigits(offset+1)+' تا '+UI.persianDigits(offset+count) :
-                    UI.persianDigits(count)+' نامهٔ یافت‌شده');
-                results.append(data.items.map(item=>letterSearchResult(item,select)));
-                pager(pageControls,offset,data.more,nextOffset=>search(nextOffset,true));
-                if(fromPager)(count ? results.find('input').first() : searchButton).trigger('focus');
-            } catch(error) {
-                if(epoch===dialogEpoch&&current===revision) {
-                    statusLine.empty();
-                    feedback.text(errorText(error));
-                    pager(pageControls,offset,false,nextOffset=>search(nextOffset,true));
-                    if(fromPager)searchButton.trigger('focus');
-                }
-            }
-        }
-        organizationInput.on('input',()=>organizationInput.removeAttr('aria-invalid'));
-        if(embedded) searchForm.on('keydown','input',event=>{
-            if(event.key!=='Enter'||event.isDefaultPrevented())return;
-            event.preventDefault();
-            event.stopPropagation();
-            search();
-        });
-        else searchForm.on('submit',event=>{event.preventDefault();event.stopPropagation();search();});
-        const workspace=$('<div class="ct-letter-workspace">').append(searchForm,feedback,
-            $('<div class="ct-letter-result-bar">').append(statusLine,pageControls),results);
-        return {
-            host:workspace,
-            focus:()=>queryInput.trigger('focus'),
-            clearSelection:()=>{results.find('input[type=radio]').prop('checked',false);select(null);},
-            start:()=>{
-                get('letter_registries',{contract_id:id}).then(data=>{
-                    if(epoch===dialogEpoch)data.items.forEach(office=>registrySelect.append($('<option>').val(office.id).text(office.name)));
-                }).catch(error=>{if(epoch===dialogEpoch)dialogError(errorText(error));});
-                return search();
-            }
-        };
+        return picker;
     }
     function letterLinkEditor(id,trigger,doc=null) {
         const previous=doc?.letter;
@@ -1414,9 +1277,9 @@
         if(previous)dialogContext.append($('<br>'),'نامهٔ فعلی ',bidi(UI.persianDigits(previous.registry_number),'auto'));
         const action=doc?'document_letter_set':'letter_link';
         const payload={contract_id:id,...(doc?{document_id:doc.id,lock_version:doc.lock_version}:{})};
-        const selection=$('<p class="ct-letter-selection" role="status">');
+        const selection=$('<p class="ec-letter-selection" role="status">');
         let picked=null,requestId=UI.requestId();
-        const saveForm=submit($('<form class="ct-letter-confirm">').append(selection),()=>{
+        const saveForm=submit($('<form class="ec-letter-confirm">').append(selection),()=>{
             if(!picked)throw new Error('نامه را از نتایج جست‌وجو انتخاب کنید.');
             return write(action,{...payload,letter_id:picked.id,request_id:requestId});
         },'ثبت پیوند');
@@ -1427,7 +1290,7 @@
             if(letter?.id!==picked?.id)requestId=UI.requestId();
             picked=letter;
             save.prop('disabled',!letter||letter.id===previous?.id);
-            showLetterSelection(selection,letter);
+            window.EmcoreCorrespondenceBrowser.showSelection(selection,letter);
         });
         box.append(picker.host,saveForm);
         picker.focus();
@@ -1482,20 +1345,22 @@
         const evidence=$('<div>').append(version,upload&&upload.host);
         let letterId=null;
         if (lookups.automation_enabled) {
-            const host=$('<div class="ct-letter-embedded">');
+            const host=$('<div class="ec-letter-embedded">');
             const choice=disclosure('انتخاب نامه از مکاتبات',host);
             const epoch=dialogEpoch;
             let picker;
             choice.on('toggle',()=>{
                 if(epoch!==dialogEpoch||!choice.prop('open')||picker)return;
-                const selection=$('<p class="ct-letter-selection" role="status">');
+                const selection=$('<p class="ec-letter-selection" role="status">');
                 const clear=button('پاک کردن انتخاب نامه',()=>picker.clearSelection(),'ct-text-link').prop('hidden',true);
-                picker=letterSearch(id,item=>{
-                    letterId=item?.id||null;
-                    showLetterSelection(selection,item);
-                    clear.prop('hidden',!item);
-                },true);
-                host.append(picker.host,$('<div class="ct-letter-confirm">').append(selection,clear));
+                try {
+                    picker=letterSearch(id,item=>{
+                        letterId=item?.id||null;
+                        window.EmcoreCorrespondenceBrowser.showSelection(selection,item);
+                        clear.prop('hidden',!item);
+                    },true);
+                } catch(error) { dialogError(errorText(error));return; }
+                host.append(picker.host,$('<div class="ec-letter-confirm">').append(selection,clear));
                 picker.start();
             });
             evidence.append(choice);
@@ -1586,6 +1451,7 @@
         const tabs=$('<nav class="ct-case-tabs" role="tablist" aria-label="بخش‌های پرونده">');
         const caseTabs=[['documents','مدارک',detail.summary.documents],['letters','مکاتبات',null],['history','سوابق',detail.summary.history],
             ['statements','صورت‌وضعیت‌ها',null],['spec','مشخصات',null]];
+        if(lookups.procurement_links_enabled&&procurementLinks)caseTabs.splice(2,0,['procurement','مناقصات',null]);
         const selectedTab=({amendments:'documents',followup:'history',categories:'history'})[tab]||tab;
         const hasSelectedTab=caseTabs.some(([key])=>key===selectedTab);
         caseTabs.forEach(([key,title,count],index)=>{
@@ -1606,6 +1472,10 @@
         if(tab==='history')await historyView(contents,offset);
         if(tab==='statements')await statementsView(contents,openingId,detail,offset,secondary);
         if(tab==='letters')await lettersView(contents,openingId,offset);
+        if(tab==='procurement'&&lookups.procurement_links_enabled&&procurementLinks)procurementLinks.mount(contents[0],{
+            kind:'contract',title:row.title,canEdit:!!caps.can_update,requestId:()=>UI.requestId(),errorText,
+            request:(action,payload)=>get(action,{...payload,contract_id:openingId})
+        });
         if(tab==='spec'){
             contents.append(sectionHead('مشخصات قرارداد',caps.can_update&&iconButton('ویرایش مشخصات',t=>contractEditor(row,t),'edit')));
             details(contents,row,['title','official_number','contract_type','signed_fa','ends_fa','original_location']);
@@ -1729,6 +1599,8 @@
         lookups=data;
         if(Number(data.ui_version)!==5)throw new Error('نسخهٔ API و پنل هماهنگ نیست؛ بستهٔ کامل به‌روزرسانی را نصب کنید.');
         root.find('.ct-brand-icon').append(icon('archive'));
+        const linked=procurementLinks&&procurementLinks.takePending('contract');
+        if(linked)return navigate('case',linked,lookups.procurement_links_enabled?'procurement':'spec');
         return render();
     }).catch(e=>message(errorText(e),true));
     const refresh = window.setInterval(()=>{

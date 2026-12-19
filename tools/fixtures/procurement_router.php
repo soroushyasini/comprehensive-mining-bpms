@@ -15,6 +15,9 @@ if($path==='/lib/xlsx.full.min_2.js') {
     echo 'window.XLSX={write:function(workbook){window.__fixtureWorkbook=workbook;return new ArrayBuffer(1);}};';
     exit;
 }
+if(preg_match('~^/emcore_assets/contract-procurement-links\.(js|css)$~',$path,$asset)){
+    header('Content-Type: '.($asset[1]==='css'?'text/css':'application/javascript'));readfile($root.$path);exit;
+}
 if(preg_match('~^/emcore_assets/(local-backup(?:-sha256)?|procurement-backup)\.js$~',$path)){
     header('Content-Type: application/javascript');readfile($root.$path);exit;
 }

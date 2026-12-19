@@ -1,10 +1,11 @@
 <?php
 require_once __DIR__.'/_contracts_archive.php';
+require_once __DIR__.'/_contract_procurement_links.php';
 
 $reads = ['lookups','list','get','category_list','action_list','document_list','version_list','extracted_text','download',
     'history_list','audit_list','evidence_list','source_list','source_download','import_preview','import_status','structure_preview','dashboard','export_list','export_case',
     'parent_candidates','child_list','statement_list','child_statement_list','statement_get','letter_registries','letter_search','letter_list',
-    'document_library','letter_library','letter_organizations','letter_browse'];
+    'document_library','letter_library','letter_organizations','letter_browse','linked_list','link_candidates'];
 $writes = [
     'create'=>['create'],'update'=>['update'],'verify'=>['update'],'archive'=>['update'],'unarchive'=>['update'],
     'delete'=>['delete'],'restore'=>['update','delete'],'party_create'=>['update'],'party_update'=>['update'],'mine_set'=>['update'],
@@ -19,7 +20,8 @@ $writes = [
     'import_apply_batch'=>['create','update'],'source_attach'=>['update'],
     'split'=>['create','update'],'merge'=>['update'],'move_document'=>['update'],
     'relationship_set'=>['update'],'statement_create'=>['create'],'statement_update'=>['update'],'statement_event_create'=>['create'],
-    'letter_link'=>['update'],'letter_unlink'=>['update'],'document_letter_set'=>['update']
+    'letter_link'=>['update'],'letter_unlink'=>['update'],'document_letter_set'=>['update'],
+    'link_add'=>['update'],'link_remove'=>['update']
 ];
 $action = emcore_action(array_merge($reads,array_keys($writes)));
 emcore_require_permission('contracts','read');
@@ -35,6 +37,10 @@ if (isset($writes[$action])) {
 }
 $input = isset($_POST['payload']) ? ct_decode($_POST['payload']) : $_POST;
 unset($input['csrf_token'],$input['action']);
+if (in_array($action,['linked_list','link_candidates','link_add','link_remove'],true)) {
+    $data=emcore_cp_dispatch('contract',$action,ct_id($input['contract_id'] ?? null),$input);
+    emcore_json(['success'=>true,'data'=>$data,'csrf_token'=>emcore_csrf_token(),'permissions'=>emcore_module_permissions('contracts')]);
+}
 $requestId = $input['request_id'] ?? null;
 unset($input['request_id']);
 $needsReplay = ['document_upload','create','action_complete','upload','amendment_apply','import_apply_batch','source_attach','split','merge','move_document','letter_link','document_letter_set'];

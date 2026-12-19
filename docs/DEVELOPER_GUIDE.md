@@ -490,6 +490,10 @@ select.append(option);
 
 If an existing panel builds HTML strings, escape every untrusted value for its output context. Inline JavaScript handlers are legacy-compatible but fragile; new panels should prefer event listeners with record IDs stored in `data-*` attributes.
 
+### Reusable correspondence browser
+
+Use `EmcoreCorrespondenceBrowser.create` for any new letter-linking UI. It provides the same multi-field search, organization suggestions, paginated results, and selected-letter summary used in Contracts. The host module owns record authorization and link persistence. See [shared correspondence browser integration](CORRESPONDENCE_BROWSER.md) for assets, JavaScript and API contracts, and lifecycle examples.
+
 ## 13. Creating a module: required sequence
 
 ### Step 1 — define the module contract

@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/emcore_assets/contract-procurement-links.css?v=1">
   <style>
     :root {
       --ink: #17221d;
@@ -509,6 +510,8 @@
         <div class="field"><label for="submissionMethod">نحوه ارسال اسناد</label><select id="submissionMethod" data-editable><option value="">انتخاب کنید</option><option value="physical">فیزیکی</option><option value="online">آنلاین</option><option value="other">سایر</option></select></div>
         <div class="field"><label for="deliveryTerm">نحوه تحویل بار</label><div class="select-wrap"><select id="deliveryTerm" data-editable><option value="">انتخاب کنید</option></select><svg class="select-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></div></div>
 
+        <section id="procurementContractLinks" class="span-4" aria-label="قراردادهای مرتبط" hidden></section>
+
         <div class="form-section">مهلت‌ها و تضامین</div>
         <div class="field"><label for="documentsDeadline">مهلت دریافت اسناد</label><div class="date-input-wrap"><input type="text" id="documentsDeadline" maxlength="10" inputmode="numeric" placeholder="۱۴۰۵/۰۱/۰۱" autocomplete="off" data-editable><button type="button" class="date-trigger" data-date-target="documentsDeadline" aria-label="انتخاب مهلت دریافت اسناد از تقویم" aria-haspopup="dialog" aria-expanded="false" aria-controls="jalaliDatepicker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"></path><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"></path></svg></button></div></div>
         <div class="field"><label for="responseDeadline">مهلت پاسخ</label><div class="date-input-wrap"><input type="text" id="responseDeadline" maxlength="10" inputmode="numeric" placeholder="۱۴۰۵/۰۱/۰۱" autocomplete="off" data-editable><button type="button" class="date-trigger" data-date-target="responseDeadline" aria-label="انتخاب مهلت پاسخ از تقویم" aria-haspopup="dialog" aria-expanded="false" aria-controls="jalaliDatepicker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"></path><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"></path></svg></button></div></div>
@@ -584,11 +587,14 @@
     <button type="button" class="btn btn-light" data-backup="close">بستن</button>
   </div>
 </dialog>
+<script src="/emcore_assets/contract-procurement-links.js?v=1"></script>
 <script>
 (function ($) {
   'use strict';
 
   var API = '/emcore_api/emcore_procurement_notices.php';
+  var contractLinks = window.EmcoreContractProcurementLinks;
+  if(contractLinks)contractLinks.rememberPanel('procurement');
   var csrfToken = '';
   var permissions = { can_create: 0, can_read: 0, can_update: 0, can_delete: 0 };
   var lookups = {};
@@ -1458,6 +1464,7 @@
     $('#uploadProgress').prop('hidden', true); $('#uploadProgressBar').val(0); $('#uploadProgressValue').text('۰٪'); $('#uploadProgressLabel').text('آمادهٔ بارگذاری');
     $('#formError').hide().text(''); activeFiles = []; uploadInProgress = false; updateConditionalFields();
     formRequest = ''; formSignature = '';
+    $('#procurementContractLinks').empty().prop('hidden',true);
   }
 
   function setDialogMode(readOnly) {
@@ -1500,6 +1507,15 @@
       $('#interestReason').val(row.interest_reason || ''); activeFiles = row.files || []; updateConditionalFields(); renderFiles();
       setDialogMode(Number(permissions.can_update) !== 1 || (workflowPermissions.enabled && !(row.workflow && row.workflow.permissions.can_edit))); $('#dialogTitle').text(dialogReadOnly ? 'مشاهده فراخوان' : 'ویرایش فراخوان');
       $('.files-panel-section,#filesPanel').show(); openOverlay();
+      if(contractLinks&&lookups.contract_links_enabled&&row.notice_type==='tender'){
+        var linkHost=$('#procurementContractLinks').prop('hidden',false)[0];
+        contractLinks.mount(linkHost,{kind:'procurement',title:row.title,canEdit:Number(permissions.can_update)===1,
+          requestId:workflowRequestId,errorText:errorText,request:function(action,payload){
+            var data=Object.assign({},payload,{id:row.id});
+            if(data.target_ids)data.target_ids=JSON.stringify(data.target_ids);
+            return api(action,data).then(function(response){return response.data;});
+          }});
+      }
     }).fail(function (xhr) { showNotice(errorText(xhr), 'error'); });
   }
 
@@ -1964,7 +1980,11 @@
   });
 
   loadExcelLibrary();
-  loadLookups().done(loadRows);
+  loadLookups().done(function(){
+    loadRows();
+    var linked=contractLinks&&contractLinks.takePending('procurement');
+    if(linked)openRecord(linked);
+  });
 })(jQuery);
 </script>
 </body>

@@ -23,6 +23,15 @@ function ct_export_case($id)
     try {
         $manifest = ct_detail($id)+ct_project_export($id);
         $manifest['schema_version']=3;
+        if (emcore_cp_available()) {
+            $manifest['procurement_links']=[];
+            $offset=0;
+            do {
+                $page=emcore_cp_rows('contract',$id,['limit'=>100,'offset'=>$offset],true);
+                $manifest['procurement_links']=array_merge($manifest['procurement_links'],$page['rows']);
+                $offset+=100;
+            } while ($page['more']);
+        }
         $manifest['time_zone']='UTC';
         $manifest['exported_at']=gmdate('c');
         $manifest['documents']=ct_all('SELECT * FROM emcore_contract_documents WHERE contract_id=? ORDER BY id',[$id]);

@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/_procurement_workflow_actions.php';
 require_once __DIR__ . '/_procurement_backup.php';
+require_once __DIR__ . '/_contract_procurement_links.php';
 
 const EMCORE_PROCUREMENT_MODULE = 'procurement_notices';function emcore_procurement_enum($name, $allowed, $required = true)
 {
@@ -428,6 +429,7 @@ $backupActions = ['backup_manifest', 'backup_record', 'backup_file'];
 $action = emcore_action(array_merge([
     'lookups', 'list', 'get', 'download_file',
     'create', 'update', 'upload_file', 'delete_file', 'delete', 'set_favorite',
+    'linked_list','link_candidates','link_add','link_remove',
 ], emcore_pw_actions(), $backupActions));
 $capabilityMap = [
     'lookups' => 'read',
@@ -440,12 +442,18 @@ $capabilityMap = [
     'delete_file' => 'delete',
     'delete' => 'delete',
     'set_favorite' => 'read',
+    'link_add'=>'update','link_remove'=>'update',
 ];
 emcore_require_permission(EMCORE_PROCUREMENT_MODULE, $capabilityMap[$action] ?? 'read');
 $db = emcore_db();
 if (emcore_pw_enabled()) emcore_pw_user_role();
 if (in_array($action, $backupActions, true)) emcore_procurement_backup_dispatch($db, $action);
 if (in_array($action, emcore_pw_actions(), true)) emcore_pw_dispatch($db, $action);
+
+if (in_array($action,['linked_list','link_candidates','link_add','link_remove'],true)) {
+    $data=emcore_cp_dispatch('procurement',$action,ct_id($_POST['id'] ?? null),$_POST);
+    emcore_json(['success'=>true,'data'=>$data]);
+}
 
 if ($action === 'download_file') {
     $fileId = emcore_positive_id('file_id');
@@ -465,6 +473,7 @@ if ($action === 'lookups') {
     ] as $column) {
         $lookups[$column] = emcore_procurement_distinct_lookup($db, $column);
     }
+    $lookups['contract_links_enabled'] = emcore_cp_available();
     $lookups['notice_types'] = ['tender', 'auction'];
     $lookups['submission_methods'] = ['physical', 'online', 'other'];
     $lookups['participation_statuses'] = [
@@ -918,6 +927,10 @@ try {
     }
 
     $input = emcore_procurement_input($db, $before);
+    if ($input[':notice_type'] !== 'tender' && $before['notice_type'] === 'tender' && emcore_cp_schema_ready()
+        && ct_one('SELECT 1 FROM emcore_contract_procurement_links WHERE procurement_id=? AND unlinked_at IS NULL LIMIT 1',[$id])) {
+        ct_fail(409,'پیش از تغییر نوع فراخوان، پیوند قراردادها را بردارید');
+    }
     $input[':updated_by_usr_uid'] = $actor['USR_UID'];
     $input[':id'] = $id;
     $input[':lock_version'] = $expectedVersion;

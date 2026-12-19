@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__.'/_contracts_storage.php';
+require_once __DIR__.'/_contract_procurement_links.php';
 
 function ct_hash($value)
 {
@@ -182,6 +183,7 @@ function ct_structure($action,$input,$apply)
     }
     $from=$rows[$source];
     $into=$target ? $rows[$target] : null;
+    if ($action==='merge' && emcore_cp_contract_has_links($source)) ct_fail(409,'پیش از ادغام، پیوند مناقصات پروندهٔ مبدأ را بردارید');
     if ($action==='merge' && (ct_project_link_exists($source,'parent',$apply) || ct_project_link_exists($source,'child',$apply)
         || ct_one('SELECT id FROM emcore_contract_statements WHERE contract_id=? LIMIT 1',[$source])
         || ct_one('SELECT id FROM emcore_contract_letters WHERE contract_id=? LIMIT 1',[$source]))) {
