@@ -1,0 +1,39 @@
+<link rel="stylesheet" href="/emcore_assets/emcore-ui.css">
+<link rel="stylesheet" href="/emcore_assets/royalties.css?v=1.0">
+<section class="emcore-ui emcore-royalties" data-emcore-royalties dir="rtl" lang="fa" aria-label="حقوق دولتی">
+  <header class="ry-masthead">
+    <div><h1>حقوق دولتی معادن</h1><p>پروندهٔ سالانه و ماهانهٔ معدن</p></div>
+    <span class="ry-wordmark">امیدکو<small>EMCORE</small></span>
+  </header>
+  <div class="ry-content">
+    <section class="ec-card ry-mine-card" aria-label="انتخاب معدن">
+      <h2>انتخاب معدن</h2>
+      <p>نام، نام مستعار یا کد کاداستر معدن را جست‌وجو کنید.</p>
+      <div class="ry-picker"></div>
+      <p class="ry-message ec-message" role="status" aria-live="polite">در حال دریافت فهرست معادن…</p>
+      <button class="ec-btn ry-retry" type="button" hidden>تلاش مجدد</button>
+    </section>
+    <div class="ry-case" hidden>
+      <section class="ec-card ry-context" aria-label="پروندهٔ انتخاب‌شده">
+        <div>
+          <h2 class="ry-mine-name"></h2>
+          <p>کد کاداستر <bdi class="ry-cadastre"></bdi></p>
+          <p class="ry-alias-line" hidden>نام مستعار <span class="ry-alias"></span></p>
+        </div>
+        <span class="ec-badge ry-readonly" hidden>فقط خواندنی</span>
+      </section>
+      <div class="ry-workspace ec-card">
+        <div class="ry-tabs" role="tablist" aria-label="بخش‌های پرونده">
+          <button type="button" role="tab" class="ec-btn" data-ry-tab="assessment" aria-selected="true">محاسبه‌نامه قطعی</button>
+          <button type="button" role="tab" class="ec-btn" data-ry-tab="cadastre" aria-selected="false" tabindex="-1">اعلام کاداستر</button>
+          <button type="button" role="tab" class="ec-btn" data-ry-tab="payment" aria-selected="false" tabindex="-1">پرداخت</button>
+        </div>
+        <section class="ry-tab-panel" role="tabpanel" data-ry-panel="assessment"><h3>محاسبه‌نامه قطعی</h3><p>ثبت و مشاهدهٔ محاسبه‌نامه‌ها در فاز سوم فعال می‌شود.</p></section>
+        <section class="ry-tab-panel" role="tabpanel" data-ry-panel="cadastre" hidden><h3>اعلام کاداستر</h3><p>ثبت و مشاهدهٔ اعلام‌های ماهانه در فاز چهارم فعال می‌شود.</p></section>
+        <section class="ry-tab-panel" role="tabpanel" data-ry-panel="payment" hidden><h3>پرداخت</h3><p>ثبت و مشاهدهٔ مکاتبات پرداخت در فاز دوم فعال می‌شود.</p></section>
+      </div>
+    </div>
+  </div>
+</section>
+<script src="/emcore_assets/emcore-ui.js"></script>
+<script src="/emcore_assets/royalties.js?v=1.0"></script>

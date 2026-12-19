@@ -1,0 +1,47 @@
+<?php
+// Use only an empty disposable fixture database.
+if (PHP_SAPI !== 'cli' || getenv('EMCORE_ROYALTIES_FIXTURE') !== '1'
+    || !preg_match('/;dbname=emcore_royalties_fixture(?:;|$)/', getenv('EMCORE_DB_DSN'))) {
+    exit(1);
+}
+$repo = dirname(__DIR__, 3);
+$db = new PDO(getenv('EMCORE_DB_DSN'), getenv('EMCORE_DB_USER'), getenv('EMCORE_DB_PASSWORD'), [
+    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+]);
+if ($db->query('SHOW TABLES')->fetch()) {
+    throw new RuntimeException('Fixture schema must be empty');
+}
+$db->exec("CREATE TABLE USERS (
+    USR_UID CHAR(32) PRIMARY KEY, USR_USERNAME VARCHAR(100),
+    USR_FIRSTNAME VARCHAR(100), USR_LASTNAME VARCHAR(100),
+    USR_ROLE VARCHAR(32), USR_STATUS VARCHAR(16)
+) ENGINE=InnoDB;
+CREATE TABLE emcore_companies (id INT UNSIGNED PRIMARY KEY) ENGINE=InnoDB;
+CREATE TABLE emcore_persons (id INT UNSIGNED PRIMARY KEY) ENGINE=InnoDB;");
+preg_match('/CREATE TABLE emcore_mines \([\s\S]+?;/u', file_get_contents($repo . '/EMCORE_dev_reference_addendum.md'), $match);
+$db->exec($match[0]);
+foreach (['editor', 'reader', 'mines_only', 'write_only', 'inactive'] as $index => $name) {
+    $db->prepare('INSERT INTO USERS VALUES (?, ?, ?, ?, ?, ?)')->execute([
+        str_repeat((string)($index + 1), 32), $name, $name, 'fixture', 'OPERATOR',
+        $name === 'inactive' ? 'INACTIVE' : 'ACTIVE',
+    ]);
+}
+$db->exec(file_get_contents($repo . '/database/migrations/001_emcore_authorization.sql'));
+$migration = file_get_contents($repo . '/database/migrations/036_emcore_royalties_module.sql');
+$db->exec($migration);
+if ((int)$db->query("SELECT COUNT(*) FROM emcore_user_permissions WHERE module_key='royalties'")->fetchColumn() !== 0) {
+    throw new RuntimeException('Migration granted permissions automatically');
+}
+$db->exec("INSERT INTO emcore_user_permissions (usr_uid,module_key,can_create,can_read,can_update,can_delete) VALUES
+('11111111111111111111111111111111','royalties',1,1,1,1),
+('22222222222222222222222222222222','royalties',0,1,0,0),
+('33333333333333333333333333333333','mines',1,1,1,1),
+('44444444444444444444444444444444','royalties',1,0,1,1),
+('55555555555555555555555555555555','royalties',1,1,1,1)");
+$db->exec($migration);
+$db->exec("INSERT INTO emcore_mines (id,mine_name,alias_name,cadastre_code,relationship_type,deleted_at) VALUES
+(1,'زبرکوه','آهن شرق','0211302','owned',NULL),
+(2,'زبرکوه','معدن دیگر','211303','contractor',NULL),
+(3,'معدن حذف‌شده','قدیمی','999','owned',NOW()),
+(4,'بیشه',NULL,NULL,'personnel_related',NULL)");
+echo "Royalties fixture ready. Migration applied twice.\n";
