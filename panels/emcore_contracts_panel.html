@@ -1,5 +1,4 @@
 <link rel="stylesheet" href="/emcore_assets/emcore-ui.css">
-<link rel="stylesheet" href="/emcore_assets/correspondence-picker.css?v=1">
 <link rel="stylesheet" href="/emcore_assets/contracts.css?v=5.8">
 <style>
 /* Keep the correspondence dialog layout with the Dynaform markup so it works with a cached base stylesheet. */
@@ -173,6 +172,14 @@
     .emcore-contracts .ct-letter-advanced[open] { flex-basis: 100%; }
     .emcore-contracts .ct-letter-advanced-fields { position: static; width: auto; margin-block-start: 4px; }
 }
+.emcore-contracts .ct-letter-embedded .ct-letter-workspace { display: block; padding: 0; overflow: visible; }
+.emcore-contracts .ct-letter-embedded .ct-letter-search-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.emcore-contracts .ct-letter-embedded .ct-letter-search-fields > :first-child { grid-column: 1 / -1; }
+.emcore-contracts .ct-letter-embedded .ct-letter-filter-bar { grid-template-columns: minmax(0,1fr); }
+.emcore-contracts .ct-letter-embedded .ct-letter-advanced[open] { flex-basis: 100%; }
+.emcore-contracts .ct-letter-embedded .ct-letter-advanced-fields { position: static; width: auto; margin-block-start: 4px; }
+.emcore-contracts .ct-letter-embedded .ct-letter-results { max-height: 250px; overflow: auto; overscroll-behavior: auto; }
+.emcore-contracts .ct-letter-embedded .ct-letter-confirm { margin-block-start: 8px; padding: 8px 0 0; flex-wrap: wrap; }
 </style>
 <section class="emcore-ui emcore-contracts" data-emcore-contracts dir="rtl" lang="fa">
     <header class="ct-masthead"><div class="ct-brand"><span class="ct-brand-icon" aria-hidden="true"></span><div><h1>بایگانی قراردادها</h1><p>مدارک و سوابق، در یک پرونده</p></div></div><div class="ct-wordmark">امیدکو<small>EMCORE</small></div></header>
@@ -191,5 +198,4 @@
     </div>
 </section>
 <script src="/emcore_assets/emcore-ui.js"></script>
-<script src="/emcore_assets/correspondence-picker.js?v=1"></script>
-<script src="/emcore_assets/contracts.js?v=5.8"></script>
+<script src="/emcore_assets/contracts.js?v=5.9"></script>

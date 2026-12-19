@@ -150,7 +150,7 @@ function ct_statement_events($id,$statement,$input)
     foreach ($page['items'] as &$event) {
         $letter = $event['automation_letter_id'];
         unset($event['automation_letter_id']);
-        $event['letter_reference'] = ct_letter_reference($letter);
+        $event['letter_reference'] = ct_letter_reference($id,$letter);
     }
     unset($event);
     return $page;

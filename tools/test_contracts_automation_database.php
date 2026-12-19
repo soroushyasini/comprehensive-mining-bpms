@@ -20,7 +20,9 @@ $db->exec("CREATE TEMPORARY TABLE auto_letter (id BIGINT PRIMARY KEY,number VARC
     INSERT INTO auto_letter VALUES (101,'1405/123','ناظر نمونه','2026-11-24','import',0,'normal',7,4,'ف/315','2026-11-23','بازدید',0),
         (102,'1405/123','گزارش نمونه','2026-11-24','import',0,'normal',8,5,'315','2026-11-22','آزمایش',1),
         (103,'1405/125','پیش‌نویس','2026-11-23','import',1,'normal',7,4,'ف/315',NULL,'',0),
-        (104,'1405/984','ارسال نمونه','2026-11-23','export',0,'normal',8,6,'ف/315',NULL,'',0)");
+        (104,'1405/984','ارسال نمونه','2026-11-23','export',0,'normal',8,6,'ف/315',NULL,'',0),
+        (105,'1405/985','نامه بدون ارجاع','2026-11-23','export',0,'normal',8,5,'',NULL,'',0),
+        (106,'1405/986','نامه محرمانه','2026-11-23','export',0,'secret',8,5,'',NULL,'',0)");
 
 $sender = str_repeat('1',32);
 $receiver = str_repeat('2',32);
@@ -43,6 +45,11 @@ ct_test_automation($search($receiver,'8','۱۲')===['102'],'The same number can 
 ct_test_automation($search($receiver,'7','%')===[],'Percent is a literal search character');
 ct_test_automation($search($receiver,'7','125')===[],'Draft excluded');
 ct_test_automation($adapter('resolve',$supervisor,['id'=>'102'])===null,'Other registry');
+ct_test_automation($adapter('resolve_linked',$supervisor,['id'=>'102'])['registry_number']==='1405/123','Linked ordinary letter can be displayed to a different contract reader');
+ct_test_automation($adapter('resolve_linked',$supervisor,['id'=>'105'])['subject']==='نامه بدون ارجاع','Linked ordinary letter remains accessible if its referrals change');
+ct_test_automation($adapter('resolve_linked',$supervisor,['id'=>'103'])===null,'Linked draft excluded');
+ct_test_automation($adapter('resolve_linked',$supervisor,['id'=>'106'])===null,'Linked confidential letter excluded');
+ct_test_automation($adapter('resolve',$supervisor,['id'=>'102'])===null,'Normal selection still uses the actor scope');
 $linked=$adapter('resolve',$sender,['id'=>'101']);
 ct_test_automation($linked['registry_number']==='1405/123' && $linked['registry_name']==='دبیرخانهٔ الف','Stable letter reference');
 ct_test_automation(array_column($adapter('organizations',$supervisor,['term'=>'نمونه','limit'=>25]),'id')===['4'],'Organization suggestions respect letter visibility');

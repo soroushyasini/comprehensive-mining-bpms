@@ -6,7 +6,8 @@ return static function ($operation,$actor,$input) {
         '880' => ['id'=>'880','registry_id'=>'11','registry_name'=>'دبیرخانهٔ نمونهٔ الف','registry_number'=>'IN-121','subject'=>'نامهٔ دسترسی محدود'],
         '881' => ['id'=>'881','registry_id'=>'12','registry_name'=>'دبیرخانهٔ نمونهٔ ب','registry_number'=>'IN-122','subject'=>'نامهٔ دبیرخانهٔ دوم']
     ];
-    if ($actor===str_repeat('2',32)) unset($records['880']);
+    $restrictedActors = [str_repeat('2',32),str_repeat('3',32),str_repeat('5',32)];
+    if ($operation!=='resolve_linked' && in_array($actor,$restrictedActors,true)) unset($records['880']);
     if ($operation==='registries') {
         $offices=[['id'=>'11','name'=>'دبیرخانهٔ نمونهٔ الف'],['id'=>'12','name'=>'دبیرخانهٔ نمونهٔ ب']];
         return array_values(array_filter($offices,static function ($office) use ($input) {

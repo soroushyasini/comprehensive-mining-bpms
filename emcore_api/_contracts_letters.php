@@ -26,6 +26,22 @@ function ct_letter_resolve($letter, $allowMissing = false)
     return emcore_correspondence_resolve(ct_actor(), $letter, $allowMissing);
 }
 
+// Read scope: the caller has already checked the contract and its read permission.
+function ct_linked_letter_resolve($id,$letter)
+{
+    $linked = ct_one('SELECT 1 AS linked WHERE
+        EXISTS (SELECT 1 FROM emcore_contract_letters
+            WHERE contract_id=? AND automation_letter_id=? AND removed_at IS NULL)
+        OR EXISTS (SELECT 1 FROM emcore_contract_documents d
+            JOIN emcore_contract_document_info i ON i.document_id=d.id
+            WHERE d.contract_id=? AND i.automation_letter_id=?)
+        OR EXISTS (SELECT 1 FROM emcore_contract_statements s
+            JOIN emcore_contract_statement_events e ON e.statement_id=s.id
+            WHERE s.contract_id=? AND e.automation_letter_id=?)',[$id,$letter,$id,$letter,$id,$letter]);
+    if (!$linked) return null;
+    return emcore_correspondence_resolve(ct_actor(),$letter,true,true);
+}
+
 function ct_letter_list($id,$input)
 {
     [$limit,$offset] = ct_page($input);
@@ -33,7 +49,7 @@ function ct_letter_list($id,$input)
         ORDER BY id DESC',[$id],$limit,$offset);
     $rows = [];
     foreach ($page['items'] as $link) {
-        $row = ct_letter_resolve((string)$link['automation_letter_id'],true);
+        $row = ct_linked_letter_resolve($id,(string)$link['automation_letter_id']);
         if (!$row) continue;
         $rows[] = ['id'=>$link['id']]+$row;
     }
@@ -41,12 +57,11 @@ function ct_letter_list($id,$input)
     return $page;
 }
 
-function ct_letter_reference($letter)
+function ct_letter_reference($id,$letter)
 {
     if ($letter===null || !ct_letter_enabled()) return null;
     try {
-        $row = ct_letter_resolve((string)$letter,true);
-        return $row ? ['registry_name'=>$row['registry_name'],'registry_number'=>$row['registry_number']] : null;
+        return ct_linked_letter_resolve($id,(string)$letter);
     } catch (EmcoreHttpException $e) {
         // A disconnected source must still leave local evidence and dates readable.
         return null;

@@ -49,10 +49,11 @@ function emcore_correspondence_match($columns,$term,&$args)
 function emcore_correspondence_database_adapter()
 {
     return static function ($operation,$actor,$input) {
-        $visible = "l.letter_type IN ('import','export','internal') AND l.draft=0
+        $registered = "l.letter_type IN ('import','export','internal') AND l.draft=0
             AND l.security NOT IN ('secret','hard_secret')
             AND EXISTS (SELECT 1 FROM auto_based_info s WHERE s.value=l.security AND s.type='security_type' AND s.deleted=0
-                AND (s.value IN ('normal','ordinary') OR s.name IN ('عادی','معمولی')))
+                AND (s.value IN ('normal','ordinary') OR s.name IN ('عادی','معمولی')))";
+        $visible = "$registered
             AND EXISTS (
                 SELECT 1 FROM auto_letter_receiver r WHERE r.letter_id=l.id AND (
                     r.from_user=? OR r.to_user=? OR EXISTS (
@@ -62,6 +63,14 @@ function emcore_correspondence_database_adapter()
                 )
             )";
         $actorScope = [$actor,$actor,$actor];
+
+        // Only used after the contracts module verifies an existing link.
+        if ($operation==='resolve_linked') {
+            $link = emcore_correspondence_rows("SELECT CAST(l.id AS CHAR) AS id,l.number AS registry_number,d.name AS registry_name,l.subject
+                FROM auto_letter l JOIN auto_dabirkhaneh d ON d.id=l.dabirkhaneh_id
+                WHERE l.number<>'' AND $registered AND l.id=?",[$input['id']]);
+            return $link[0] ?? null;
+        }
 
         if ($operation==='registries') {
             $limit = max(1,min(25,(int)$input['limit']));
@@ -255,13 +264,14 @@ function emcore_correspondence_metadata($row)
     return $item;
 }
 
-function emcore_correspondence_resolve($actor,$letter,$allowMissing=false)
+function emcore_correspondence_resolve($actor,$letter,$allowMissing=false,$linked=false)
 {
     static $cache = [];
-    if (!array_key_exists($letter, $cache[$actor] ?? [])) {
-        $cache[$actor][$letter] = emcore_correspondence_request('resolve',$actor,['id'=>$letter]);
+    $operation = $linked ? 'resolve_linked' : 'resolve';
+    if (!array_key_exists($letter, $cache[$operation][$actor] ?? [])) {
+        $cache[$operation][$actor][$letter] = emcore_correspondence_request($operation,$actor,['id'=>$letter]);
     }
-    $row = $cache[$actor][$letter];
+    $row = $cache[$operation][$actor][$letter];
     if ($row === null && $allowMissing) return null;
     if ($row === null) throw new EmcoreHttpException(404,'نامه برای این کاربر قابل نمایش نیست');
     if (!is_array($row)) throw new EmcoreHttpException(503,'پاسخ مکاتبات معتبر نیست');

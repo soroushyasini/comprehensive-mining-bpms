@@ -80,7 +80,7 @@ function ct_document_library($id,$input)
             $doc['letter']=null;
             if ($doc['automation_letter_id']!==null && ct_letter_enabled()) {
                 try {
-                    $reference=ct_letter_resolve((string)$doc['automation_letter_id'],true);
+                    $reference=ct_linked_letter_resolve($id,(string)$doc['automation_letter_id']);
                     if ($reference) $doc['letter']=['id'=>(string)$doc['automation_letter_id']]+$reference;
                 } catch (EmcoreHttpException $ignored) {}
             }
@@ -146,7 +146,7 @@ function ct_letter_library($id,$input)
     $items=[];
     foreach ($links as $letterId=>$link) {
         if ($filter!==null && $filter!==(string)$letterId) continue;
-        $reference=ct_letter_resolve((string)$letterId,true);
+        $reference=ct_linked_letter_resolve($id,(string)$letterId);
         if ($reference) $items[]=$link+['letter_id'=>(string)$letterId]+$reference;
         if (count($items)>$offset+$limit) break;
     }
