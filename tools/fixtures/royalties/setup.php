@@ -58,4 +58,27 @@ $db->exec("INSERT INTO emcore_mines (id,mine_name,alias_name,cadastre_code,relat
 (2,'زبرکوه','معدن دیگر','211303','contractor',NULL),
 (3,'معدن حذف‌شده','قدیمی','999','owned',NOW()),
 (4,'بیشه',NULL,NULL,'personnel_related',NULL)");
+// Verify upgrading populated integer-amount tables preserves their full range.
+$db->exec("INSERT INTO emcore_royalty_assessments (mine_id,performance_year,royalty_amount,prior_debt,created_by_usr_uid)
+    VALUES (1,1399,99999999999999999999,-123,'11111111111111111111111111111111')");
+$annualId = $db->lastInsertId();
+$db->prepare("INSERT INTO emcore_royalty_assessment_details (assessment_id,sort_order,mineral_name,base_price,royalty_amount)
+    VALUES (?,1,'fixture',0,99999999999999999999)")->execute([$annualId]);
+$db->exec("INSERT INTO emcore_royalty_cadastre_snapshots (mine_id,observation_year,observation_month,payable_balance,prior_years_debt,
+    original_filename,storage_path,mime_type,file_size,sha256,created_by_usr_uid)
+    VALUES (1,1399,1,99999999999999999999,-1,'fixture.png','fixture','image/png',1,REPEAT('a',64),'11111111111111111111111111111111')");
+$snapshotId = $db->lastInsertId();
+$fractional = file_get_contents($repo . '/database/migrations/040_emcore_royalty_fractional_amounts.sql');
+$db->exec($fractional);
+$db->exec($fractional);
+$beforeAnnual = $db->query('SELECT royalty_amount,prior_debt,announced_balance FROM emcore_royalty_assessments')->fetch(PDO::FETCH_ASSOC);
+$beforeDetail = $db->query('SELECT royalty_amount,base_price FROM emcore_royalty_assessment_details')->fetch(PDO::FETCH_ASSOC);
+$beforeSnapshot = $db->query('SELECT payable_balance,prior_years_debt,discount_amount FROM emcore_royalty_cadastre_snapshots')->fetch(PDO::FETCH_ASSOC);
+if ($beforeAnnual !== ['royalty_amount'=>'99999999999999999999.000000','prior_debt'=>'-123.000000','announced_balance'=>null]
+    || $beforeDetail !== ['royalty_amount'=>'99999999999999999999.000000','base_price'=>'0.000000']
+    || $beforeSnapshot !== ['payable_balance'=>'99999999999999999999.000000','prior_years_debt'=>'-1.000000','discount_amount'=>null]) {
+    throw new RuntimeException('Migration did not preserve existing exact amounts');
+}
+$db->prepare('DELETE FROM emcore_royalty_assessments WHERE id=?')->execute([$annualId]);
+$db->prepare('DELETE FROM emcore_royalty_cadastre_snapshots WHERE id=?')->execute([$snapshotId]);
 echo "Royalties fixture ready. Migration applied twice.\n";

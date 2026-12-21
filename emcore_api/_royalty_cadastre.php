@@ -45,7 +45,7 @@ function emcore_royalty_cadastre_input($input)
         'notice_date_fa' => emcore_royalty_assessment_date($input['notice_date_fa'] ?? null),
     ];
     foreach (emcore_royalty_cadastre_amount_fields() as $field) {
-        $fields[$field] = emcore_royalty_decimal($input[$field] ?? null, $field, $field === 'payable_balance', 20, 0, true);
+        $fields[$field] = emcore_royalty_money($input[$field] ?? null, $field, $field === 'payable_balance', true);
     }
     return $fields;
 }
@@ -100,6 +100,9 @@ function emcore_royalty_cadastre_list($db, $mineId)
         $row['id'] = (string)$row['id'];
         $row['lock_version'] = (int)$row['lock_version'];
         $row['file_size'] = (int)$row['file_size'];
+        foreach (emcore_royalty_cadastre_amount_fields() as $field) {
+            $row[$field] = emcore_royalty_public_money($row[$field]);
+        }
     }
     unset($row);
     return ['items' => $items, 'storage_ready' => emcore_royalty_cadastre_storage_ready(),
@@ -124,6 +127,7 @@ function emcore_royalty_cadastre_write($db, $mineId, $actor, $action)
     $delete = $action === 'cadastre_delete';
     $id = $create ? null : emcore_positive_id('id');
     $version = $create ? null : emcore_positive_id('lock_version');
+    if (!$delete) emcore_royalty_require_money_schema($db, 'emcore_royalty_cadastre_snapshots', emcore_royalty_cadastre_amount_fields());
     $fields = $delete ? [] : emcore_royalty_cadastre_input($_POST);
     $image = $delete ? null : emcore_royalty_cadastre_upload($create);
     $stored = null;

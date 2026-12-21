@@ -1,5 +1,6 @@
 (function (global, $, UI) {
     'use strict';
+    const Numbers = global.EmcoreRoyaltyNumbers;
     const headerFields = [
         ['performance_year', 'سال عملکرد *', 'year'],
         ['period_start_fa', 'از تاریخ عملکرد (شمسی)', 'date'],
@@ -24,13 +25,7 @@
     ];
     let fieldSequence = 0;
 
-    // DECIMAL values arrive as strings and never pass through JavaScript Number.
-    function numberText(value) {
-        if (value === null || value === undefined || value === '') return '—';
-        const parts = String(value).split('.');
-        const fraction = (parts[1] || '').replace(/0+$/, '');
-        return UI.persianDigits(parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '٬') + (fraction ? '٫' + fraction : ''));
-    }
+    const numberText = Numbers.display;
 
     function plainText(value) {
         return value === null || value === undefined || value === '' ? '—' : UI.persianDigits(String(value));
@@ -43,7 +38,10 @@
         input.prop('required', required);
         if (kind === 'date') input.attr({maxlength: 10, inputmode: 'numeric', placeholder: '۱۴۰۵/۰۱/۰۱', dir: 'ltr'});
         if (kind === 'year') input.attr({maxlength: 4, inputmode: 'numeric', placeholder: '۱۴۰۴', dir: 'ltr'});
-        if (kind === 'money' || kind === 'quantity') input.attr({maxlength: 100, inputmode: kind === 'money' ? 'numeric' : 'decimal', dir: 'ltr'});
+        if (kind === 'money' || kind === 'quantity') {
+            input.attr({maxlength: 100, inputmode: 'decimal', dir: 'ltr'});
+            Numbers.bind(input[0]);
+        }
         if (kind === 'text') input.attr('maxlength', name === 'notice_number' ? 100 : 150);
         const host = $('<div>').append(input);
         const field = $('<div>').append($('<label>').attr('for', id).text(caption), host);
@@ -53,7 +51,9 @@
 
     function readFields(host) {
         const values = {};
-        host.find('[data-field]').each(function () { values[this.dataset.field] = this.value.trim(); });
+        host.find('[data-field]').each(function () {
+            values[this.dataset.field] = this.hasAttribute('data-royalty-number') ? Numbers.value(this) : this.value.trim();
+        });
         return values;
     }
 

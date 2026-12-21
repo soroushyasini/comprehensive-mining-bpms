@@ -1,5 +1,6 @@
 (function (global, $, UI) {
     'use strict';
+    const Numbers = global.EmcoreRoyaltyNumbers;
     const months = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور',
         'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
     const noticeFields = [
@@ -17,10 +18,7 @@
     ];
     let sequence = 0;
 
-    function numberText(value) {
-        if (value === null || value === undefined || value === '') return '—';
-        return UI.persianDigits(String(value).replace(/\B(?=(\d{3})+(?!\d))/g, '٬'));
-    }
+    const numberText = Numbers.display;
 
     function period(row) {
         return months[Number(row.observation_month) - 1] + ' ' + UI.persianDigits(row.observation_year);
@@ -28,7 +26,9 @@
 
     function readFields(host) {
         const result = {};
-        host.find('[data-field]').each(function () { result[this.dataset.field] = this.value.trim(); });
+        host.find('[data-field]').each(function () {
+            result[this.dataset.field] = this.hasAttribute('data-royalty-number') ? Numbers.value(this) : this.value.trim();
+        });
         return result;
     }
 
@@ -39,7 +39,10 @@
         input.attr({id, 'data-field': name, autocomplete: 'off'}).val(value ?? '');
         input.prop('required', caption.endsWith('*'));
         if (type === 'year') input.attr({maxlength: 4, dir: 'ltr', inputmode: 'numeric'});
-        if (type === 'money') input.attr({maxlength: 100, dir: 'ltr', inputmode: 'numeric'});
+        if (type === 'money') {
+            input.attr({maxlength: 100, dir: 'ltr', inputmode: 'decimal'});
+            Numbers.bind(input[0]);
+        }
         if (type === 'text') input.attr('maxlength', 100);
         if (type === 'date') input.attr({maxlength: 10, dir: 'ltr', inputmode: 'numeric', placeholder: '۱۴۰۵/۰۱/۰۱'});
         const host = $('<div>').append(input);

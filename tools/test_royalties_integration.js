@@ -166,7 +166,7 @@ async function state(flags = {}) {
     await lookup('assessment_create', sample, 403, 'reader');
     await lookup('assessment_list', {}, 403, 'mines_only');
     for (const invalid of [{performance_year: '2026'}, {royalty_amount: ''}, {royalty_amount: '12,34'},
-        {royalty_amount: '1.5'}, {royalty_amount: '100000000000000000000'}, {period_start_fa:'1404/12/30'},
+        {royalty_amount: '1.2345678'}, {royalty_amount: '100000000000000000000'}, {royalty_amount:'1.2,3'}, {period_start_fa:'1404/12/30'},
         {period_end_fa:'1403/12/29'}, {notice_date_fa:'1405/07/31'}, {details:'{}'},
         {details:JSON.stringify([{mineral_name:''}])}, {details:JSON.stringify([{mineral_name:'سنگ', actual_extraction:'-1'}])},
         {details:JSON.stringify([{mineral_name:'سنگ', considered_extraction:'1.2345'}])}]) {
@@ -193,6 +193,16 @@ async function state(flags = {}) {
     assert.equal(otherRow.royalty_amount, '0');
     assert.equal(otherRow.prior_debt, null);
     assert.deepEqual(otherRow.details, []);
+    const decimalAnnual = (await lookup('assessment_update', {mine_id:2,id:differentMine.id,lock_version:1,
+        performance_year:'1404',royalty_amount:'۱۲٬۳۴۵٫۱۲۳۴۵۶',prior_debt:'-٫۵',announced_balance:'90071992547409930001.000001',
+        details:JSON.stringify([{mineral_name:'سنگ',base_price:'۲٬۰۰۰٫۵',over_extraction_damage:'۰٫۲۵',royalty_amount:'123.456789'}])})).data;
+    const decimalAnnualRow = (await lookup('assessment_list',{mine_id:2})).data.items[0];
+    assert.equal(decimalAnnualRow.royalty_amount,'12345.123456');
+    assert.equal(decimalAnnualRow.prior_debt,'-0.5');
+    assert.equal(decimalAnnualRow.announced_balance,'90071992547409930001.000001');
+    assert.equal(decimalAnnualRow.details[0].base_price,'2000.5');
+    assert.equal(decimalAnnualRow.details[0].over_extraction_damage,'0.25');
+    assert.equal(decimalAnnualRow.details[0].royalty_amount,'123.456789');
     await lookup('letter_browse', {letter_scope:'assessment', assessment_id:assessment.id, mine_id:2}, 404);
     await lookup('letter_browse', {letter_scope:'assessment', id:assessment.id}, 422);
     const browserLetters = (await lookup('letter_browse', {letter_scope:'assessment', assessment_id:assessment.id})).data.items;
@@ -253,7 +263,7 @@ async function state(flags = {}) {
     const allYears = (await lookup('assessment_list')).data.items;
     assert.deepEqual(allYears.map(row=>row.performance_year), [1404,1403,1402]);
     for (const row of allYears) await lookup('assessment_delete', {id:row.id, lock_version:row.lock_version});
-    await lookup('assessment_delete', {mine_id:2, id:differentMine.id, lock_version:1});
+    await lookup('assessment_delete', {mine_id:2, id:differentMine.id, lock_version:decimalAnnual.lock_version});
     assert.equal((await lookup('assessment_list')).data.items.length, 0);
     console.log('Annual assessments: sample, exact decimals, details, unique year, access, optional letters, outage, audit rollback and concurrent create passed.');
 
@@ -281,7 +291,7 @@ async function state(flags = {}) {
     await call('editor', 'cadastre_create', upload(month), 403, false);
     await call('reader', 'cadastre_create', upload(month), 403);
     await call('mines_only', 'cadastre_list', {mine_id}, 403);
-    for (const invalid of [{payable_balance:''}, {payable_balance:'12,34'}, {observation_month:'13'},
+    for (const invalid of [{payable_balance:''}, {payable_balance:'12,34'}, {payable_balance:'0.1234567'}, {observation_month:'13'},
         {observation_year:'2026'}, {notice_date_fa:'1405/07/31'}]) {
         await call('editor','cadastre_create',upload({...month,...invalid}),422);
     }
@@ -309,23 +319,24 @@ async function state(flags = {}) {
     assert.equal((await state()).file_count,fileCountBefore+1);
     const allAmounts = {...month, observation_month:'۱۰', notice_number:'۴۷۷۱۴۱۷', notice_date_fa:'۱۴۰۳/۱۲/۱۸',
         notified_royalty_amount:'۱۶٬۰۲۳٬۵۰۰٬۰۰۰', extraction_damage:'۰', discount_amount:'۰',
-        current_year_royalty:'۰', prior_years_debt:'۲۸٬۴۳۰٬۶۰۰٬۰۰۰', late_penalties:'۱۵٬۴۶۲٬۵۴۷٬۵۱۹',
-        confirmed_payments:'۴٬۸۶۲٬۰۰۰٬۰۰۰', payable_balance:'۳۹٬۰۳۱٬۱۴۷٬۵۱۹'};
+        current_year_royalty:'۰٫۵', prior_years_debt:'۲۸٬۴۳۰٬۶۰۰٬۰۰۰', late_penalties:'۱۵٬۴۶۲٬۵۴۷٬۵۱۹',
+        confirmed_payments:'۴٬۸۶۲٬۰۰۰٬۰۰۰٫۱۲۳۴۵۶', payable_balance:'۳۹٬۰۳۱٬۱۴۷٬۵۱۹٫۲۵'};
     const secondMonth = (await call('editor','cadastre_create',upload(allAmounts),201)).data;
     const repeated = (await call('editor','cadastre_create',upload({...allAmounts,observation_month:'۱۱'}),201)).data;
     const otherMineMonth = (await call('editor','cadastre_create',upload({...month,mine_id:2}),201)).data;
     const monthlyList = (await lookup('cadastre_list')).data.items;
     assert.deepEqual(monthlyList.map(row=>Number(row.observation_month)),[11,10,9]);
     assert.equal(monthlyList[0].payable_balance,monthlyList[1].payable_balance);
-    assert.equal(monthlyList[0].payable_balance,'39031147519');
+    assert.equal(monthlyList[0].payable_balance,'39031147519.25');
     assert.equal(monthlyList[1].notice_date_fa,'1403/12/18');
-    assert.equal(monthlyList[1].confirmed_payments,'4862000000');
+    assert.equal(monthlyList[1].confirmed_payments,'4862000000.123456');
+    assert.equal(monthlyList[1].current_year_royalty,'0.5');
     assert.equal(monthlyList[1].discount_amount,'0');
     await call('mines_only','delete',{id:1},409,true,minesEndpoint);
     await call('editor','cadastre_update',{...month,mine_id:2,id:zero.id,lock_version:1},404);
     await call('reader','cadastre_update',{...month,id:zero.id,lock_version:1},403);
     await call('editor','cadastre_update',{...month,id:zero.id,lock_version:1,observation_month:'10'},409);
-    const monthlyEdit = {...month,id:zero.id,lock_version:1,payable_balance:'90071992547409930001'};
+    const monthlyEdit = {...month,id:zero.id,lock_version:1,payable_balance:'90071992547409930001.123456'};
     await call('editor','cadastre_update',monthlyEdit);
     assert.deepEqual(await image('reader',{mine_id,id:zero.id}),png);
     await call('editor','cadastre_update',monthlyEdit,409);
@@ -337,7 +348,7 @@ async function state(flags = {}) {
     const beforeRollback = (await state()).file_count;
     await call('editor','cadastre_update',upload(version2,replacementPng,'تصویر جدید.png'),500);
     const afterRollback = (await lookup('cadastre_list')).data.items.find(row=>row.id===zero.id);
-    assert.equal(afterRollback.payable_balance,'90071992547409930001');
+    assert.equal(afterRollback.payable_balance,'90071992547409930001.123456');
     assert.equal(afterRollback.lock_version,2);
     assert.equal(afterRollback.original_filename,'تصویر کاداستر.png');
     assert.deepEqual(await image('reader',{mine_id,id:zero.id}),png);
@@ -348,7 +359,7 @@ async function state(flags = {}) {
     await state({fail_audit:0,fail_storage:1});
     const offlineCadastre = (await lookup('cadastre_list')).data;
     assert.equal(offlineCadastre.storage_ready,false);
-    assert.equal(offlineCadastre.items.find(row=>row.id===zero.id).payable_balance,'90071992547409930001');
+    assert.equal(offlineCadastre.items.find(row=>row.id===zero.id).payable_balance,'90071992547409930001.123456');
     await image('reader',{mine_id,id:zero.id},503);
     await call('editor','cadastre_update',upload(version2,replacementPng),503);
     await call('editor','cadastre_update',version2);

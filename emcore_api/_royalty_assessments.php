@@ -32,8 +32,10 @@ function emcore_royalty_decimal($value, $field, $required = false, $integerDigit
     }
     $text = str_replace('٫', '.', emcore_mh_digits(trim((string)$value)));
     if ($text === '' && !$required) return null;
-    $pattern = '/^' . ($signed ? '-?' : '') . '(?:[0-9]+|[0-9]{1,3}(?:[,٬][0-9]{3})+)'
-        . ($scale ? '(?:\.[0-9]{1,' . $scale . '})?' : '') . '$/uD';
+    $integer = '(?:[0-9]+|[0-9]{1,3}(?:[,٬][0-9]{3})+)';
+    $fraction = '\.[0-9]{1,' . $scale . '}';
+    $pattern = '/^' . ($signed ? '-?' : '') .
+        ($scale ? '(?:' . $integer . '(?:' . $fraction . ')?|' . $fraction . ')' : $integer) . '$/uD';
     if (strlen($text) > 100 || !preg_match($pattern, $text)) {
         throw new EmcoreHttpException(422, 'مقدار عددی نامعتبر است', [$field => 'invalid_number']);
     }
@@ -46,6 +48,35 @@ function emcore_royalty_decimal($value, $field, $required = false, $integerDigit
     }
     $result = ($whole === '' ? '0' : $whole) . (isset($parts[1]) ? '.' . $parts[1] : '');
     return $negative && preg_match('/[1-9]/', $result) ? '-' . $result : $result;
+}
+
+function emcore_royalty_money($value, $field, $required = false, $signed = false)
+{
+    return emcore_royalty_decimal($value, $field, $required, 20, 6, $signed);
+}
+
+// Preserve the existing API representation for whole amounts and keep fractional amounts exact.
+function emcore_royalty_public_money($value)
+{
+    if ($value === null) return null;
+    $text = (string)$value;
+    return strpos($text, '.') === false ? $text : rtrim(rtrim($text, '0'), '.');
+}
+
+function emcore_royalty_require_money_schema($db, $table, $columns)
+{
+    $stmt = $db->prepare('SELECT COLUMN_NAME, NUMERIC_PRECISION, NUMERIC_SCALE FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND DATA_TYPE = \'decimal\'');
+    $stmt->execute([$table]);
+    $ready = [];
+    foreach ($stmt->fetchAll() as $column) {
+        if ((int)$column['NUMERIC_SCALE'] >= 6 && (int)$column['NUMERIC_PRECISION'] - (int)$column['NUMERIC_SCALE'] >= 20) {
+            $ready[] = $column['COLUMN_NAME'];
+        }
+    }
+    if (array_diff($columns, $ready)) {
+        throw new EmcoreHttpException(503, 'مهاجرت ۰۴۰ برای ذخیرهٔ مبالغ اعشاری حقوق دولتی هنوز اجرا نشده است');
+    }
 }
 
 function emcore_royalty_assessment_date($value)
@@ -72,9 +103,9 @@ function emcore_royalty_assessment_input($input)
         'period_end_fa' => $end,
         'notice_number' => $notice === '' ? null : $notice,
         'notice_date_fa' => emcore_royalty_assessment_date($input['notice_date_fa'] ?? null),
-        'royalty_amount' => emcore_royalty_decimal($input['royalty_amount'] ?? null, 'royalty_amount', true),
-        'prior_debt' => emcore_royalty_decimal($input['prior_debt'] ?? null, 'prior_debt', false, 20, 0, true),
-        'announced_balance' => emcore_royalty_decimal($input['announced_balance'] ?? null, 'announced_balance', false, 20, 0, true),
+        'royalty_amount' => emcore_royalty_money($input['royalty_amount'] ?? null, 'royalty_amount', true),
+        'prior_debt' => emcore_royalty_money($input['prior_debt'] ?? null, 'prior_debt', false, true),
+        'announced_balance' => emcore_royalty_money($input['announced_balance'] ?? null, 'announced_balance', false, true),
     ];
 }
 
@@ -99,7 +130,7 @@ function emcore_royalty_assessment_detail_input($raw)
             $detail[$field] = emcore_royalty_decimal($row->$field ?? null, $field, false, 15, 3);
         }
         foreach (['over_extraction_damage', 'base_price', 'royalty_amount'] as $field) {
-            $detail[$field] = emcore_royalty_decimal($row->$field ?? null, $field);
+            $detail[$field] = emcore_royalty_money($row->$field ?? null, $field);
         }
         $details[] = $detail;
     }
@@ -145,6 +176,9 @@ function emcore_royalty_assessment_list($db, $mineId, $actor)
                 'notice_number', 'notice_date_fa', 'royalty_amount', 'prior_debt', 'announced_balance', 'lock_version']));
             $item['id'] = $id;
             $item['lock_version'] = (int)$row['lock_version'];
+            foreach (['royalty_amount', 'prior_debt', 'announced_balance'] as $field) {
+                $item[$field] = emcore_royalty_public_money($item[$field]);
+            }
             $item['details'] = [];
             $items[$id] = $item + emcore_royalty_letter_public($row['letter_id'], $actor, $connected);
         }
@@ -153,6 +187,9 @@ function emcore_royalty_assessment_list($db, $mineId, $actor)
                 'actual_extraction', 'considered_extraction', 'over_extraction', 'over_extraction_damage',
                 'actual_five_months', 'base_price']));
             $detail['royalty_amount'] = $row['detail_royalty_amount'];
+            foreach (['over_extraction_damage', 'base_price', 'royalty_amount'] as $field) {
+                $detail[$field] = emcore_royalty_public_money($detail[$field]);
+            }
             $items[$id]['details'][] = $detail;
         }
     }
@@ -191,6 +228,10 @@ function emcore_royalty_assessment_write($db, $mineId, $actor, $action)
     $delete = $action === 'assessment_delete';
     $id = $create ? null : emcore_positive_id('id');
     $version = $create ? null : emcore_positive_id('lock_version');
+    if (!$delete) {
+        emcore_royalty_require_money_schema($db, 'emcore_royalty_assessments', ['royalty_amount', 'prior_debt', 'announced_balance']);
+        emcore_royalty_require_money_schema($db, 'emcore_royalty_assessment_details', ['over_extraction_damage', 'base_price', 'royalty_amount']);
+    }
     $fields = $delete ? [] : emcore_royalty_assessment_input($_POST);
     // Omitted details preserve an existing assessment; a supplied empty array clears them.
     $details = !$delete && array_key_exists('details', $_POST)
