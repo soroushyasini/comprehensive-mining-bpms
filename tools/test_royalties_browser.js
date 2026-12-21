@@ -14,9 +14,16 @@ const {chromium} = req('playwright');
 const {expect} = req('playwright/test');
 const origin = 'http://127.0.0.1:33468';
 
-async function checkMineSuggestionsLayout(browser) {
+async function openMine(page, query) {
+    const back = page.getByRole('button', {name: 'بازگشت به فهرست معادن'});
+    if (await back.isVisible()) await back.click();
+    await page.getByRole('searchbox', {name: 'جست‌وجوی معدن'}).fill(query);
+    await page.locator('.ry-mine-rows').getByRole('button', {name: /محاسبه‌نامه قطعی/}).click();
+}
+
+async function checkMineTableLayout(browser) {
     const page = await browser.newPage({viewport: {width: 1500, height: 800}});
-    const extraMines = Array.from({length: 27}, (_, index) => ({
+    const extraMines = Array.from({length: 35}, (_, index) => ({
         id: 100 + index, mine_name: 'معدن آزمایشی ' + index,
         alias_name: 'نام مستعار طولانی برای آزمون نمایش پیشنهادهای معدن', cadastre_code: String(300000 + index)
     }));
@@ -33,44 +40,28 @@ async function checkMineSuggestionsLayout(browser) {
             } else await route.continue();
         });
         await page.goto(origin + '/panel');
-        const input = page.getByRole('combobox', {name: 'جست‌وجوی معدن'});
-        const list = page.locator('.ry-picker > .ec-suggestions');
-        await input.click();
-        await expect(list.getByRole('option')).toHaveCount(30);
+        const input = page.getByRole('searchbox', {name: 'جست‌وجوی معدن'});
+        const list = page.locator('.ry-mine-rows');
+        await expect(list.getByRole('row')).toHaveCount(38);
         for (const width of [1500, 320]) {
             await page.setViewportSize({width, height: 844});
-            const bounds = await list.evaluate(element => {
-                const box = element.getBoundingClientRect();
-                const card = element.closest('.ry-mine-card').getBoundingClientRect();
-                const input = element.previousElementSibling.getBoundingClientRect();
-                return {contained: box.bottom <= card.bottom && box.left >= card.left && box.right <= card.right,
-                    aligned: Math.abs(box.width - input.width) < 1,
-                    scrollable: element.scrollHeight > element.clientHeight,
-                    noHorizontalOverflow: document.documentElement.scrollWidth <= window.innerWidth};
-            });
-            assert.deepEqual(bounds, {contained: true, aligned: true, scrollable: true, noHorizontalOverflow: true});
-            await list.getByRole('option').last().scrollIntoViewIfNeeded();
-            assert.ok(await list.getByRole('option').last().evaluate(option => {
-                const rect = option.getBoundingClientRect();
-                return option.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
-            }), 'last suggestion is visible and clickable at width ' + width);
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+            await list.getByRole('row').last().getByRole('button', {name: /پرداخت/}).scrollIntoViewIfNeeded();
+            await expect(list.getByRole('row').last().getByRole('button')).toHaveCount(3);
         }
-        // Keyboard selection stays in view and the list stays closed after choosing.
-        await input.press('Home');
-        for (let index = 0; index < 20; index++) await input.press('ArrowDown');
-        assert.ok(await list.locator('[aria-selected=true]').evaluate(option => {
-            const row = option.getBoundingClientRect(), box = option.parentElement.getBoundingClientRect();
-            return row.top >= box.top && row.bottom <= box.bottom;
-        }));
-        await input.press('Enter');
+        await input.fill('۳۰۰۰۳۴');
+        await expect(list.getByRole('row')).toHaveCount(1);
+        const action = list.getByRole('button', {name: /پرداخت/});
+        await action.focus();
+        await action.press('Enter');
         await expect(page.locator('.ry-case')).toBeVisible();
-        await page.waitForTimeout(300);
-        await expect(list).toBeHidden();
-        await input.click();
-        await expect(list.getByRole('option')).toHaveCount(30);
-        await input.press('Escape');
-        await expect(list).toBeHidden();
-        console.log('Mine suggestions: full in-card list, scrolling, keyboard, selection closes and 320px layout passed.');
+        await expect(page.getByRole('tab', {name: 'پرداخت'})).toHaveAttribute('aria-selected', 'true');
+        await page.getByRole('button', {name: 'بازگشت به فهرست معادن'}).click();
+        await expect(input).toHaveValue('۳۰۰۰۳۴');
+        await expect(action).toBeFocused();
+        await page.getByRole('button', {name: 'پاک کردن'}).click();
+        await expect(list.getByRole('row')).toHaveCount(38);
+        console.log('Mine table: complete list, filter, direct entry, return, and narrow layout passed.');
     } finally {
         await page.close();
     }
@@ -79,20 +70,19 @@ async function checkMineSuggestionsLayout(browser) {
 (async () => {
     const browser = await chromium.launch({channel: process.env.EMCORE_TEST_BROWSER_CHANNEL || 'chrome'});
     try {
-        await checkMineSuggestionsLayout(browser);
+        await checkMineTableLayout(browser);
         const page = await browser.newPage({viewport: {width: 1100, height: 800}});
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
         await page.goto(origin + '/panel');
-        const input = page.getByRole('combobox', {name: 'جست‌وجوی معدن'});
+        const input = page.getByRole('searchbox', {name: 'جست‌وجوی معدن'});
         const caseView = page.locator('.ry-case');
         await expect(caseView).toBeHidden();
         await input.fill('زبرکوه');
-        await expect(page.getByRole('option')).toHaveCount(2);
+        await expect(page.locator('.ry-mine-rows tr')).toHaveCount(2);
         await input.fill('آهن شرق');
-        await expect(page.getByRole('option')).toHaveCount(1);
-        await input.press('ArrowDown');
-        await input.press('Enter');
+        await expect(page.locator('.ry-mine-rows tr')).toHaveCount(1);
+        await page.locator('.ry-mine-rows').getByRole('button', {name: /محاسبه‌نامه قطعی/}).click();
         await expect(caseView).toBeVisible();
         await expect(page.locator('.ry-cadastre')).toHaveText('0211302');
         await expect(page.locator('.ry-readonly')).toBeHidden();
@@ -102,8 +92,7 @@ async function checkMineSuggestionsLayout(browser) {
         await assessment.press('ArrowLeft');
         await expect(page.getByRole('tab', {name: 'اعلام کاداستر'})).toHaveAttribute('aria-selected', 'true');
         await expect(page.getByRole('tabpanel', {name: 'اعلام کاداستر'})).toBeVisible();
-        await input.fill('۲۱۱۳۰۳');
-        await page.getByRole('option', {name: /معدن دیگر/}).click();
+        await openMine(page, '۲۱۱۳۰۳');
         await expect(page.locator('.ry-cadastre')).toHaveText('211303');
         await expect(assessment).toHaveAttribute('aria-selected', 'true');
 
@@ -122,12 +111,10 @@ async function checkMineSuggestionsLayout(browser) {
                 await route.continue();
             }
         });
-        await input.fill('۰۲۱۱۳۰۲');
-        await page.getByRole('option', {name: /آهن شرق/}).click();
+        await openMine(page, '۰۲۱۱۳۰۲');
         await pending;
         await expect(caseView).toBeHidden();
-        await input.fill('بیشه');
-        await page.getByRole('option', {name: /بیشه/}).click();
+        await openMine(page, 'بیشه');
         await expect(page.locator('.ry-mine-name')).toHaveText('بیشه');
         const lateResponse = page.waitForResponse(response =>
             new URLSearchParams(response.request().postData() || '').get('mine_id') === '1');
@@ -135,10 +122,10 @@ async function checkMineSuggestionsLayout(browser) {
         await lateResponse;
         await expect(page.locator('.ry-mine-name')).toHaveText('بیشه');
         await expect(page.locator('.ry-cadastre')).toHaveText('ثبت نشده');
-        await page.getByRole('button', {name: /حذف بیشه/}).click();
+        await page.getByRole('button', {name: 'بازگشت به فهرست معادن'}).click();
         await expect(caseView).toBeHidden();
         await input.fill('معدن حذف‌شده');
-        await expect(page.getByText('گزینه‌ای یافت نشد.')).toBeVisible();
+        await expect(page.getByText('معدنی مطابق جست‌وجو یافت نشد.')).toBeVisible();
         await page.unroute('**/emcore_royalties.php');
         let failed = false;
         await page.route('**/emcore_royalties.php', async route => {
@@ -150,8 +137,7 @@ async function checkMineSuggestionsLayout(browser) {
                 await route.continue();
             }
         });
-        await input.fill('معدن دیگر');
-        await page.getByRole('option', {name: /معدن دیگر/}).click();
+        await openMine(page, 'معدن دیگر');
         await expect(page.getByText('ارتباط موقتاً قطع است')).toBeVisible();
         await expect(caseView).toBeHidden();
         await page.getByRole('button', {name: 'تلاش مجدد'}).click();
@@ -168,9 +154,8 @@ async function checkMineSuggestionsLayout(browser) {
         page.once('dialog', dialog => dialog.dismiss());
         await page.getByRole('tab', {name: 'اعلام کاداستر'}).click();
         await expect(editor).toBeVisible();
-        await input.fill('آهن شرق');
         page.once('dialog', dialog => dialog.dismiss());
-        await page.getByRole('option', {name: /آهن شرق/}).click();
+        await page.getByRole('button', {name: 'بازگشت به فهرست معادن'}).click();
         await expect(page.locator('.ry-cadastre')).toHaveText('211303');
         await expect(editor.getByLabel('توضیح مکاتبه *')).toHaveValue('توضیح پرداخت مرحله اول');
         await page.route('**/emcore_royalties.php', async route => {
@@ -198,13 +183,11 @@ async function checkMineSuggestionsLayout(browser) {
         await page.getByRole('tab', {name: 'محاسبه‌نامه قطعی'}).click();
         await page.getByRole('tab', {name: 'پرداخت'}).click();
         await expect(paymentRow.getByText('توضیح اصلاح‌شده')).toBeVisible();
-        await input.fill('آهن شرق');
-        await page.getByRole('option', {name: /آهن شرق/}).click();
+        await openMine(page, 'آهن شرق');
         await expect(page.locator('.ry-cadastre')).toHaveText('0211302');
         await page.getByRole('tab', {name: 'پرداخت'}).click();
         await expect(paymentRow).toHaveCount(0);
-        await input.fill('معدن دیگر');
-        await page.getByRole('option', {name: /معدن دیگر/}).click();
+        await openMine(page, 'معدن دیگر');
         await page.getByRole('tab', {name: 'پرداخت'}).click();
         await expect(paymentRow.getByText('توضیح اصلاح‌شده')).toBeVisible();
         assert.deepEqual(errors, []);
@@ -216,13 +199,11 @@ async function checkMineSuggestionsLayout(browser) {
             extraHTTPHeaders: {'X-Royalties-Fixture-Actor': 'reader'}
         });
         await reader.goto(origin + '/panel');
-        await reader.getByRole('combobox', {name: 'جست‌وجوی معدن'}).fill('آهن');
-        await reader.getByRole('option', {name: /آهن شرق/}).tap();
+        await openMine(reader, 'آهن شرق');
         await expect(reader.locator('.ry-readonly')).toBeVisible();
         await expect(reader.locator('.ry-cadastre')).toHaveText('0211302');
         assert.ok(await reader.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-        await reader.getByRole('combobox', {name: 'جست‌وجوی معدن'}).fill('معدن دیگر');
-        await reader.getByRole('option', {name: /معدن دیگر/}).tap();
+        await openMine(reader, 'معدن دیگر');
         await reader.getByRole('tab', {name: 'پرداخت'}).tap();
         await expect(reader.getByText('توضیح اصلاح‌شده')).toBeVisible();
         await expect(reader.getByRole('button', {name: 'ثبت مکاتبه پرداخت'})).toBeHidden();
@@ -285,9 +266,8 @@ async function checkMineSuggestionsLayout(browser) {
         page.once('dialog', dialog=>dialog.dismiss());
         await page.getByRole('tab', {name:'پرداخت'}).click();
         await expect(annualEditor).toBeVisible();
-        await input.fill('آهن شرق');
         page.once('dialog', dialog=>dialog.dismiss());
-        await page.getByRole('option', {name:/آهن شرق/}).click();
+        await page.getByRole('button', {name: 'بازگشت به فهرست معادن'}).click();
         await expect(page.locator('.ry-cadastre')).toHaveText('211303');
         await expect(annualEditor.getByLabel('سال عملکرد *')).toHaveValue('۱۴۰۴');
         const annualRequest = page.waitForRequest(request => new URLSearchParams(request.postData() || '').get('action') === 'assessment_create');
@@ -336,8 +316,7 @@ async function checkMineSuggestionsLayout(browser) {
         await annualEditor.getByRole('button', {name:'ذخیره'}).click();
         await expect(annualRow.getByText('نامه‌ای پیوند نخورده است')).toBeVisible();
         await page.setViewportSize({width:1100,height:800});
-        await input.fill('آهن شرق');
-        await page.getByRole('option', {name:/آهن شرق/}).click();
+        await openMine(page, 'آهن شرق');
         await expect(page.locator('.ry-cadastre')).toHaveText('0211302');
         await expect(annual.getByText('محاسبه‌نامه‌ای برای این معدن ثبت نشده است.')).toBeVisible();
         let releaseAnnual, annualIntercepted;
@@ -352,11 +331,9 @@ async function checkMineSuggestionsLayout(browser) {
                 await route.fulfill({response});
             } else await route.continue();
         });
-        await input.fill('معدن دیگر');
-        await page.getByRole('option', {name:/معدن دیگر/}).click();
+        await openMine(page, 'معدن دیگر');
         await waitingAnnual;
-        await input.fill('آهن شرق');
-        await page.getByRole('option', {name:/آهن شرق/}).click();
+        await openMine(page, 'آهن شرق');
         await expect(annual.getByText('محاسبه‌نامه‌ای برای این معدن ثبت نشده است.')).toBeVisible();
         const lateAnnual = page.waitForResponse(response=>{
             const body = new URLSearchParams(response.request().postData() || '');
@@ -367,8 +344,7 @@ async function checkMineSuggestionsLayout(browser) {
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
         await expect(annualRow).toHaveCount(0);
         await page.unroute('**/emcore_royalties.php');
-        await input.fill('معدن دیگر');
-        await page.getByRole('option', {name:/معدن دیگر/}).click();
+        await openMine(page, 'معدن دیگر');
         await expect(annualRow.getByRole('heading', {name:'سال عملکرد ۱۴۰۴'})).toBeVisible();
         page.once('dialog', dialog=>dialog.accept());
         await annualRow.getByRole('button', {name:'حذف محاسبه‌نامه'}).click();
@@ -403,9 +379,8 @@ async function checkMineSuggestionsLayout(browser) {
         page.once('dialog', dialog=>dialog.dismiss());
         await page.getByRole('tab', {name:'پرداخت'}).click();
         await expect(cadastreEditor).toBeVisible();
-        await input.fill('آهن شرق');
         page.once('dialog', dialog=>dialog.dismiss());
-        await page.getByRole('option', {name:/آهن شرق/}).click();
+        await page.getByRole('button', {name: 'بازگشت به فهرست معادن'}).click();
         await expect(page.locator('.ry-cadastre')).toHaveText('211303');
         await expect(cadastreEditor.getByAltText('تصویر انتخاب‌شدهٔ کاداستر')).toBeVisible();
         await cadastreEditor.getByRole('button', {name:'ذخیره'}).click();
@@ -472,8 +447,7 @@ async function checkMineSuggestionsLayout(browser) {
         });
         await cadastreRows.getByRole('button', {name:'مشاهدهٔ تصویر'}).click();
         await pendingImage;
-        await input.fill('آهن شرق');
-        await page.getByRole('option', {name:/آهن شرق/}).click();
+        await openMine(page, 'آهن شرق');
         await expect(page.locator('.ry-cadastre')).toHaveText('0211302');
         await cadastreTab.click();
         await expect(cadastre.getByText('اعلام ماهانه‌ای برای این معدن ثبت نشده است.')).toBeVisible();
@@ -483,8 +457,7 @@ async function checkMineSuggestionsLayout(browser) {
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
         await expect(cadastre.locator('img')).toHaveCount(0);
         await page.unroute('**/emcore_royalties.php');
-        await input.fill('معدن دیگر');
-        await page.getByRole('option', {name:/معدن دیگر/}).click();
+        await openMine(page, 'معدن دیگر');
         await cadastreTab.click();
         await expect(cadastreRows.getByRole('heading', {name:'آذر ۱۴۰۵'})).toBeVisible();
         page.once('dialog', dialog=>dialog.accept());
@@ -495,7 +468,7 @@ async function checkMineSuggestionsLayout(browser) {
         const outsider = await browser.newPage({extraHTTPHeaders: {'X-Royalties-Fixture-Actor': 'mines_only'}});
         await outsider.goto(origin + '/panel');
         await expect(outsider.getByText('دسترسی کافی ندارید')).toBeVisible();
-        await expect(outsider.getByRole('combobox', {name: 'جست‌وجوی معدن'})).toHaveCount(0);
+        await expect(outsider.getByRole('searchbox', {name: 'جست‌وجوی معدن'})).toBeDisabled();
         await expect(outsider.locator('.ry-case')).toBeHidden();
         console.log('Royalties browser: mine selection, payments, annual assessments, monthly cadastre, image preview/download, duplicate guidance, retry, read-only and mobile passed.');
     } finally {

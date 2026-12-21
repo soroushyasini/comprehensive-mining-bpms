@@ -1,18 +1,25 @@
 <link rel="stylesheet" href="/emcore_assets/emcore-ui.css">
 <link rel="stylesheet" href="/emcore_assets/correspondence-browser.css?v=1">
-<link rel="stylesheet" href="/emcore_assets/royalties.css?v=4.1">
+<link rel="stylesheet" href="/emcore_assets/royalties.css?v=4.3">
 <section class="emcore-ui emcore-royalties" data-emcore-royalties dir="rtl" lang="fa" aria-label="حقوق دولتی">
   <header class="ry-masthead">
     <div><h1>حقوق دولتی معادن</h1><p>پروندهٔ سالانه و ماهانهٔ معدن</p></div>
     <span class="ry-wordmark">امیدکو<small>EMCORE</small></span>
   </header>
   <div class="ry-content">
-    <section class="ec-card ry-mine-card" aria-label="انتخاب معدن">
-      <h2>انتخاب معدن</h2>
+    <section class="ec-card ry-mine-card" aria-label="فهرست معادن">
+      <div class="ry-list-head"><h2>فهرست معادن</h2><span class="ry-result-count" role="status" hidden></span></div>
       <p>نام، نام مستعار یا کد کاداستر معدن را جست‌وجو کنید.</p>
-      <div class="ry-picker"></div>
+      <div class="ry-search"><input type="search" class="ry-search-input" aria-label="جست‌وجوی معدن" placeholder="جست‌وجوی معدن" disabled><button type="button" class="ec-btn ry-clear" hidden>پاک کردن</button></div>
       <p class="ry-message ec-message" role="status" aria-live="polite">در حال دریافت فهرست معادن…</p>
       <button class="ec-btn ry-retry" type="button" hidden>تلاش مجدد</button>
+      <div class="ry-mine-table-wrap" hidden>
+        <table class="ry-mine-table" aria-label="معادن">
+          <thead><tr><th scope="col">نام معدن</th><th scope="col">نام مستعار</th><th scope="col">کد کاداستر</th><th scope="col">عملیات</th></tr></thead>
+          <tbody class="ry-mine-rows"></tbody>
+        </table>
+        <p class="ry-empty" hidden>معدنی مطابق جست‌وجو یافت نشد.</p>
+      </div>
     </section>
     <div class="ry-case" hidden>
       <section class="ec-card ry-context" aria-label="پروندهٔ انتخاب‌شده">
@@ -21,7 +28,7 @@
           <p>کد کاداستر <bdi class="ry-cadastre"></bdi></p>
           <p class="ry-alias-line" hidden>نام مستعار <span class="ry-alias"></span></p>
         </div>
-        <span class="ec-badge ry-readonly" hidden>فقط خواندنی</span>
+        <div class="ry-context-actions"><span class="ec-badge ry-readonly" hidden>فقط خواندنی</span><button type="button" class="ec-btn ry-back">بازگشت به فهرست معادن</button></div>
       </section>
       <div class="ry-workspace ec-card">
         <div class="ry-tabs" role="tablist" aria-label="بخش‌های پرونده">
@@ -74,4 +81,4 @@
 <script src="/emcore_assets/royalties-numbers.js?v=1.0"></script>
 <script src="/emcore_assets/royalties-assessments.js?v=1.1"></script>
 <script src="/emcore_assets/royalties-cadastre.js?v=1.1"></script>
-<script src="/emcore_assets/royalties.js?v=4.1"></script>
+<script src="/emcore_assets/royalties.js?v=4.3"></script>

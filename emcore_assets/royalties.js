@@ -8,21 +8,25 @@
     const message = root.find('.ry-message');
     const retry = root.find('.ry-retry');
     const caseView = root.find('.ry-case');
+    const listView = root.find('.ry-mine-card');
+    const search = listView.find('.ry-search-input');
+    const rows = listView.find('.ry-mine-rows');
+    const back = root.find('.ry-back');
     const tabs = root.find('[data-ry-tab]');
     const panels = root.find('[data-ry-panel]');
-    let mines = [], permissions = {}, picker, selected = null, generation = 0, token = '', today = '';
+    let mines = [], permissions = {}, selected = null, generation = 0, token = '', today = '', previousButton = null;
     let retryAction = loadLookups;
     const paymentPanel = panels.filter('[data-ry-panel="payment"]');
     const paymentList = paymentPanel.find('.ry-payment-list');
     const paymentEditor = paymentPanel.find('.ry-payment-editor');
     const paymentStatus = paymentPanel.find('.ry-payment-status');
     const paymentActions = paymentPanel.find('.ry-payment-actions');
-    let activeTab = 'assessment', paymentRevision = 0, paymentDraft = null, paymentSaving = false;
+    let activeTab = null, paymentRevision = 0, paymentDraft = null, paymentSaving = false;
     const assessments = window.EmcoreRoyaltyAssessments
         ? window.EmcoreRoyaltyAssessments.create({
             panel: panels.filter('[data-ry-panel="assessment"]'),
             api, permissions: () => permissions, mineId: () => selected && selected.mine_id,
-            today: () => today, setPickerDisabled: value => picker.setDisabled(value),
+            today: () => today, setPickerDisabled: setNavigationDisabled,
             button, letterSummary
         }) : null;
     if (!assessments) panels.filter('[data-ry-panel="assessment"]').find('.ry-assessment-status')
@@ -31,7 +35,7 @@
         ? window.EmcoreRoyaltyCadastre.create({
             panel: panels.filter('[data-ry-panel="cadastre"]'), endpoint,
             api, permissions: () => permissions, mineId: () => selected && selected.mine_id,
-            today: () => today, setPickerDisabled: value => picker.setDisabled(value),
+            today: () => today, setPickerDisabled: setNavigationDisabled,
             button
         }) : null;
     if (!cadastre) panels.filter('[data-ry-panel="cadastre"]').find('.ry-cadastre-status')
@@ -63,11 +67,34 @@
             .replace(/[\u200c\s]+/g, ' ').trim();
     }
 
-    function mineLabel(mine) {
-        const parts = [mine.mine_name];
-        if (mine.alias_name && mine.alias_name !== mine.mine_name) parts.push(mine.alias_name);
-        parts.push(mine.cadastre_code ? 'کاداستر ' + mine.cadastre_code : 'شناسه ' + mine.id);
-        return parts.join(' — ');
+    function renderMines() {
+        const words = normalize(search.val()).split(' ').filter(Boolean);
+        const visible = mines.filter(mine => {
+            const searchable = normalize([mine.mine_name, mine.alias_name, mine.cadastre_code].join(' '));
+            return words.every(word => searchable.includes(word));
+        });
+        rows.empty();
+        visible.forEach(mine => {
+            const actions = $('<div class="ry-row-actions">').attr('aria-label', 'عملیات ' + mine.mine_name);
+            tabs.each(function () {
+                const key = this.dataset.ryTab;
+                const label = $(this).text();
+                actions.append(button(label, function () { chooseMine(mine, key, this); })
+                    .attr('aria-label', label + ' ' + mine.mine_name));
+            });
+            rows.append($('<tr>').append(
+                $('<th scope="row" class="ry-row-name">').text(mine.mine_name),
+                $('<td class="ry-row-detail">').append($('<span class="ry-mobile-label" aria-hidden="true">').text('نام مستعار'), $('<span>').text(mine.alias_name || '—')),
+                $('<td class="ry-row-detail">').append($('<span class="ry-mobile-label" aria-hidden="true">').text('کد کاداستر'), $('<bdi>').text(mine.cadastre_code || '—')),
+                $('<td>').append(actions)));
+        });
+        listView.find('.ry-result-count').text(UI.persianDigits(String(visible.length)) + ' معدن').prop('hidden', false);
+        listView.find('.ry-empty').prop('hidden', visible.length !== 0);
+        listView.find('.ry-clear').prop('hidden', !search.val());
+    }
+
+    function setNavigationDisabled(disabled) {
+        back.prop('disabled', disabled);
     }
 
     function showMessage(text, error = false, onRetry = null) {
@@ -92,78 +119,71 @@
         return true;
     }
 
-    function chooseMine(items) {
-        if (!leaveActiveTab()) {
-            picker.set(selected ? [selected] : []);
-            return;
-        }
-        selected = items.length ? items[0] : null;
+    function chooseMine(mine, key, trigger) {
+        if (!leaveActiveTab()) return;
+        activeTab = null;
+        selected = null;
+        previousButton = trigger;
         const requestGeneration = ++generation;
         caseView.prop('hidden', true);
-        if (!selected) {
-            showMessage('');
-            return;
-        }
-        const mineId = selected.mine_id;
+        const mineId = mine.id;
+        const retryMine = () => chooseMine(mine, key, trigger);
         showMessage('در حال دریافت پروندهٔ معدن…');
         api('get_mine', {mine_id: mineId}).done(response => {
             if (requestGeneration !== generation) return;
-            const mine = response.data;
-            if (!mine || String(mine.id) !== String(mineId)) {
-                showMessage('پاسخ پروندهٔ معدن معتبر نیست.', true, () => chooseMine([selected]));
+            const detail = response.data;
+            if (!detail || String(detail.id) !== String(mineId)) {
+                showMessage('پاسخ پروندهٔ معدن معتبر نیست.', true, retryMine);
                 return;
             }
-            root.find('.ry-mine-name').text(mine.mine_name);
-            root.find('.ry-cadastre').text(mine.cadastre_code || 'ثبت نشده');
-            root.find('.ry-alias').text(mine.alias_name || '');
-            root.find('.ry-alias-line').prop('hidden', !mine.alias_name);
+            selected = {mine_id: detail.id};
+            root.find('.ry-mine-name').text(detail.mine_name);
+            root.find('.ry-cadastre').text(detail.cadastre_code || 'ثبت نشده');
+            root.find('.ry-alias').text(detail.alias_name || '');
+            root.find('.ry-alias-line').prop('hidden', !detail.alias_name);
             root.find('.ry-readonly').prop('hidden',
                 Boolean(Number(permissions.can_create) || Number(permissions.can_update) || Number(permissions.can_delete)));
-            const alreadyAssessment = activeTab === 'assessment';
-            activateTab('assessment');
             showMessage('');
+            listView.prop('hidden', true);
             caseView.prop('hidden', false);
-            if (alreadyAssessment && assessments) assessments.load();
+            activateTab(key, true);
         }).fail(xhr => {
             if (requestGeneration !== generation) return;
-            showMessage(UI.errorText(xhr), true, () => chooseMine([selected]));
+            showMessage(UI.errorText(xhr), true, retryMine);
         });
     }
+
+    back.on('click', () => {
+        if (!leaveActiveTab()) return;
+        generation++;
+        activeTab = null;
+        selected = null;
+        caseView.prop('hidden', true);
+        listView.prop('hidden', false);
+        if (previousButton && document.contains(previousButton)) previousButton.focus();
+        else search.trigger('focus');
+    });
+    search.on('input', renderMines);
+    listView.find('.ry-clear').on('click', () => { search.val(''); renderMines(); search.trigger('focus'); });
 
     function loadLookups() {
         generation++;
         selected = null;
         caseView.prop('hidden', true);
-        if (picker) {
-            picker.destroy();
-            picker = null;
-        }
+        activeTab = null;
+        listView.prop('hidden', false);
+        search.prop('disabled', true);
+        listView.find('.ry-mine-table-wrap, .ry-result-count, .ry-clear').prop('hidden', true);
         showMessage('در حال دریافت فهرست معادن…');
         api('lookups').done(response => {
             mines = response.data.mines;
             permissions = response.permissions || {};
             token = response.csrf_token || '';
             today = response.today || '';
-            picker = new UI.ParticipantPicker(root.find('.ry-picker'), {
-                label: 'جست‌وجوی معدن',
-                allowExternal: false,
-                multiple: false,
-                closeOnSelect: true,
-                search(term) {
-                    const words = normalize(term).split(' ').filter(Boolean);
-                    const items = mines.filter(mine => {
-                        const searchable = normalize(mineLabel(mine));
-                        return words.every(word => searchable.includes(word));
-                    }).slice(0, 30).map(mine => ({
-                        person_key: 'mine:' + mine.id,
-                        mine_id: mine.id,
-                        name_snapshot: mineLabel(mine)
-                    }));
-                    return $.Deferred().resolve({data: items}).promise();
-                },
-                onChange: chooseMine
-            });
-            showMessage(mines.length ? '' : 'معدن فعالی برای انتخاب وجود ندارد.');
+            search.prop('disabled', false);
+            renderMines();
+            listView.find('.ry-mine-table-wrap').prop('hidden', false);
+            showMessage('');
         }).fail(xhr => showMessage(UI.errorText(xhr), true, loadLookups));
     }
 
@@ -308,7 +328,7 @@
 
     function setPaymentSaving(saving) {
         paymentSaving = saving;
-        picker.setDisabled(saving);
+        setNavigationDisabled(saving);
         paymentEditor.prop('inert', saving);
         paymentActions.prop('inert', saving);
         paymentList.prop('inert', saving);
@@ -352,6 +372,11 @@
 
     paymentPanel.find('.ry-payment-refresh').on('click', loadPayments);
     paymentPanel.find('.ry-payment-add').on('click', function () { openPaymentEditor(null, this); });
+    // The panel lives inside a ProcessMaker Dynaform. Enter in its text fields
+    // must not implicitly submit the host form; panel actions use explicit buttons.
+    root.on('keydown', 'input[type="text"], input[type="search"]', function (event) {
+        if (event.key === 'Enter') event.preventDefault();
+    });
     window.addEventListener('beforeunload', event => {
         if (paymentSaving || paymentDirty() || (assessments && assessments.hasUnsavedChanges()) ||
             (cadastre && cadastre.hasUnsavedChanges())) {

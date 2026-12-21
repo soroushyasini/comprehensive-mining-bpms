@@ -31,31 +31,31 @@
   gap: 16px;
   padding: 24px;
 }
-.emcore-royalties .ry-mine-card { max-width: 760px; min-width: 0; }
-.emcore-royalties .ry-picker { width: 100%; }
-.emcore-royalties .ry-picker > .ec-chips:empty { display: none; }
-/* Dynaform containers may clip overlays. Keep the mine suggestions in the card's flow. */
-.emcore-royalties .ry-picker > .ec-suggestions {
-  position: relative;
-  inset: auto;
-  z-index: auto;
-  width: 100%;
-  max-height: 300px;
-  max-height: min(300px, 42vh);
-  overflow: auto;
-  overscroll-behavior: contain;
-  margin-block-start: 6px;
-  border: 1px solid var(--ec-line);
-  border-radius: 6px;
-  box-shadow: none;
-}
-.emcore-royalties .ry-picker > .ec-suggestions [role="option"] {
-  padding: 10px 12px;
-  min-height: 44px;
-  overflow-wrap: anywhere;
-}
-.emcore-royalties .ry-picker > .ec-suggestions [role="option"] + [role="option"] {
-  border-block-start: 1px solid var(--ec-line);
+.emcore-royalties .ry-mine-card { min-width: 0; container-type: inline-size; }
+.emcore-royalties .ry-list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.emcore-royalties .ry-result-count { color: #626264; font-size: 13px; }
+.emcore-royalties .ry-search { display: flex; gap: 8px; max-width: 760px; margin-block: 12px 18px; }
+.emcore-royalties .ry-search-input { min-width: 0; }
+.emcore-royalties .ry-mine-table-wrap { border: 1px solid var(--ec-line); border-radius: 8px; overflow: hidden; }
+.emcore-royalties .ry-mine-table { width: 100%; border-collapse: collapse; }
+.emcore-royalties .ry-mine-table :is(th,td) { text-align: start; padding: 12px 14px; border-bottom: 1px solid var(--ec-line); overflow-wrap: anywhere; vertical-align: middle; }
+.emcore-royalties .ry-mine-table thead { background: #f2f4ef; }
+.emcore-royalties .ry-mine-table tbody tr:last-child > * { border-bottom: 0; }
+.emcore-royalties .ry-mine-table tbody tr:hover { background: #fafbf8; }
+.emcore-royalties .ry-row-name { font-weight: 700; }
+.emcore-royalties .ry-row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.emcore-royalties .ry-mobile-label { display: none; }
+.emcore-royalties .ry-empty { padding: 12px; text-align: center; color: #626264; }
+.emcore-royalties .ry-context-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+@container (max-width: 680px) {
+  .emcore-royalties .ry-mine-table-wrap { border: 0; overflow: visible; }
+  .emcore-royalties .ry-mine-table, .emcore-royalties .ry-mine-table tbody { display: block; }
+  .emcore-royalties .ry-mine-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .emcore-royalties .ry-mine-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); padding: 12px; margin-block-end: 10px; border: 1px solid var(--ec-line); border-radius: 8px; }
+  .emcore-royalties .ry-mine-table tbody :is(th,td) { display: block; padding: 5px 0; border: 0; }
+  .emcore-royalties .ry-mine-table tbody .ry-row-detail { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; justify-content: space-between; }
+  .emcore-royalties .ry-mobile-label { display: inline; color: #626264; font-size: 12px; }
+  .emcore-royalties .ry-row-actions .ec-btn { flex: 1 1 auto; white-space: normal; padding-inline: 8px; }
 }
 .emcore-royalties .ry-case { display: grid; gap: 16px; min-width: 0; }
 .emcore-royalties .ry-context {
@@ -63,6 +63,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+  flex-wrap: wrap;
 }
 .emcore-royalties .ry-context h2 { overflow-wrap: anywhere; }
 .emcore-royalties .ry-context p { margin: 4px 0; }
