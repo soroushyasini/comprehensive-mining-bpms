@@ -31,8 +31,32 @@
   gap: 16px;
   padding: 24px;
 }
-.emcore-royalties .ry-mine-card { max-width: 760px; }
-.emcore-royalties .ry-picker { max-width: 620px; }
+.emcore-royalties .ry-mine-card { max-width: 760px; min-width: 0; }
+.emcore-royalties .ry-picker { width: 100%; }
+.emcore-royalties .ry-picker > .ec-chips:empty { display: none; }
+/* Dynaform containers may clip overlays. Keep the mine suggestions in the card's flow. */
+.emcore-royalties .ry-picker > .ec-suggestions {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  width: 100%;
+  max-height: 300px;
+  max-height: min(300px, 42vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-block-start: 6px;
+  border: 1px solid var(--ec-line);
+  border-radius: 6px;
+  box-shadow: none;
+}
+.emcore-royalties .ry-picker > .ec-suggestions [role="option"] {
+  padding: 10px 12px;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+.emcore-royalties .ry-picker > .ec-suggestions [role="option"] + [role="option"] {
+  border-block-start: 1px solid var(--ec-line);
+}
 .emcore-royalties .ry-case { display: grid; gap: 16px; min-width: 0; }
 .emcore-royalties .ry-context {
   display: flex;

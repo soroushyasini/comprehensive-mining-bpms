@@ -158,7 +158,7 @@
 
   function personKey(p) { return p.person_key || (p.usr_uid ? 'u:'+p.usr_uid : 'external:'+String(p.name_snapshot).trim()+'|'+String(p.organization_snapshot || '').trim()); }
   function ParticipantPicker(element, options) {
-    var self=this, root=$(element), id='emcore-person-'+(++serial), selected=[], suggestions=[], active=-1, generation=0, timer, pending, disabled=false;
+    var self=this, root=$(element), id='emcore-person-'+(++serial), selected=[], suggestions=[], active=-1, generation=0, timer, pending, disabled=false, suppressFocusSearch=false;
     options=options || {};
     var input=$('<input>').attr({ type:'search',id:id,role:'combobox','aria-label':options.label || 'انتخاب افراد','aria-autocomplete':'list','aria-expanded':'false','aria-controls':id+'-list',autocomplete:'off',placeholder:options.label || 'جست‌وجوی نام' });
     var chips=$('<div>').addClass('ec-chips'), list=$('<div>').attr({ id:id+'-list',role:'listbox',hidden:true }).addClass('ec-suggestions');
@@ -167,7 +167,10 @@
     var status=$('<small>').attr({'aria-live':'polite',role:'status'});
     root.addClass('ec-picker').append(chips,input,list,status);
     if (options.allowExternal !== false) root.append($('<div>').addClass('ec-external').append(organization,add));
-    function close() { list.prop('hidden',true); input.attr('aria-expanded','false').removeAttr('aria-activedescendant'); active=-1; }
+    function close() {
+      if (options.closeOnSelect) { generation+=1;clearTimeout(timer);if(pending && pending.abort)pending.abort();status.text(''); }
+      list.prop('hidden',true); input.attr('aria-expanded','false').removeAttr('aria-activedescendant'); active=-1;
+    }
     function paint() {
       chips.empty(); $.each(selected,function(index,p) {
         var chip=$('<span>').addClass('ec-chip').append($('<span>').text(p.name_snapshot + (p.organization_snapshot ? '، '+p.organization_snapshot : '')));
@@ -178,7 +181,10 @@
       if (disabled) return;
       if (!options.multiple) selected=[];
       if (!selected.some(function(x){return personKey(x)===personKey(p);})) selected.push($.extend({},p));
-      input.val(''); organization.val(''); close(); paint(); if(options.onChange)options.onChange(self.get()); input.trigger('focus');
+      input.val(''); organization.val(''); close(); paint(); if(options.onChange)options.onChange(self.get());
+      suppressFocusSearch=!!options.closeOnSelect;
+      input.trigger('focus');
+      suppressFocusSearch=false;
     }
     function show(rows) {
       suggestions=rows; list.empty(); active=-1;
@@ -194,12 +200,16 @@
           .fail(function(xhr){if(current===generation && xhr.statusText!=='abort')status.text(errorText(xhr));});
       },180);
     }
-    input.on('input focus',function(){if(!disabled)search();}).on('blur',close).on('keydown',function(e){
+    input.on('input focus',function(){if(!disabled&&!suppressFocusSearch)search();})
+      .on('click',function(){if(options.closeOnSelect&&!disabled&&list.prop('hidden'))search();})
+      .on('blur',close).on('keydown',function(e){
       var k=key(e);
       if(k==='Escape'){close();e.stopPropagation();e.preventDefault();}
       if((k==='ArrowDown' || k==='ArrowUp') && suggestions.length && !list.prop('hidden')) {
         e.preventDefault(); active=(active+(k==='ArrowDown'?1:-1)+suggestions.length)%suggestions.length;
-        list.children().attr('aria-selected','false').eq(active).attr('aria-selected','true'); input.attr('aria-activedescendant',id+'-option-'+active);
+        var option=list.children().attr('aria-selected','false').eq(active).attr('aria-selected','true');
+        input.attr('aria-activedescendant',id+'-option-'+active);
+        if(option[0])option[0].scrollIntoView({block:'nearest'});
       }
       if(k==='Enter' && active>=0 && !list.prop('hidden')){e.preventDefault();choose(suggestions[active]);}
       if(k==='Tab')close();

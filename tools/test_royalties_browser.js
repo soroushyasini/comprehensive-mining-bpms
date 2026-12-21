@@ -14,9 +14,72 @@ const {chromium} = req('playwright');
 const {expect} = req('playwright/test');
 const origin = 'http://127.0.0.1:33468';
 
+async function checkMineSuggestionsLayout(browser) {
+    const page = await browser.newPage({viewport: {width: 1500, height: 800}});
+    const extraMines = Array.from({length: 27}, (_, index) => ({
+        id: 100 + index, mine_name: 'معدن آزمایشی ' + index,
+        alias_name: 'نام مستعار طولانی برای آزمون نمایش پیشنهادهای معدن', cadastre_code: String(300000 + index)
+    }));
+    try {
+        await page.route('**/emcore_royalties.php', async route => {
+            const body = new URLSearchParams(route.request().postData());
+            if (body.get('action') === 'lookups') {
+                const response = await route.fetch();
+                const json = await response.json();
+                json.data.mines.push(...extraMines);
+                await route.fulfill({response, json});
+            } else if (body.get('action') === 'get_mine' && Number(body.get('mine_id')) >= 100) {
+                await route.fulfill({json: {success: true, data: extraMines.find(mine => mine.id === Number(body.get('mine_id')))}});
+            } else await route.continue();
+        });
+        await page.goto(origin + '/panel');
+        const input = page.getByRole('combobox', {name: 'جست‌وجوی معدن'});
+        const list = page.locator('.ry-picker > .ec-suggestions');
+        await input.click();
+        await expect(list.getByRole('option')).toHaveCount(30);
+        for (const width of [1500, 320]) {
+            await page.setViewportSize({width, height: 844});
+            const bounds = await list.evaluate(element => {
+                const box = element.getBoundingClientRect();
+                const card = element.closest('.ry-mine-card').getBoundingClientRect();
+                const input = element.previousElementSibling.getBoundingClientRect();
+                return {contained: box.bottom <= card.bottom && box.left >= card.left && box.right <= card.right,
+                    aligned: Math.abs(box.width - input.width) < 1,
+                    scrollable: element.scrollHeight > element.clientHeight,
+                    noHorizontalOverflow: document.documentElement.scrollWidth <= window.innerWidth};
+            });
+            assert.deepEqual(bounds, {contained: true, aligned: true, scrollable: true, noHorizontalOverflow: true});
+            await list.getByRole('option').last().scrollIntoViewIfNeeded();
+            assert.ok(await list.getByRole('option').last().evaluate(option => {
+                const rect = option.getBoundingClientRect();
+                return option.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+            }), 'last suggestion is visible and clickable at width ' + width);
+        }
+        // Keyboard selection stays in view and the list stays closed after choosing.
+        await input.press('Home');
+        for (let index = 0; index < 20; index++) await input.press('ArrowDown');
+        assert.ok(await list.locator('[aria-selected=true]').evaluate(option => {
+            const row = option.getBoundingClientRect(), box = option.parentElement.getBoundingClientRect();
+            return row.top >= box.top && row.bottom <= box.bottom;
+        }));
+        await input.press('Enter');
+        await expect(page.locator('.ry-case')).toBeVisible();
+        await page.waitForTimeout(300);
+        await expect(list).toBeHidden();
+        await input.click();
+        await expect(list.getByRole('option')).toHaveCount(30);
+        await input.press('Escape');
+        await expect(list).toBeHidden();
+        console.log('Mine suggestions: full in-card list, scrolling, keyboard, selection closes and 320px layout passed.');
+    } finally {
+        await page.close();
+    }
+}
+
 (async () => {
     const browser = await chromium.launch({channel: process.env.EMCORE_TEST_BROWSER_CHANNEL || 'chrome'});
     try {
+        await checkMineSuggestionsLayout(browser);
         const page = await browser.newPage({viewport: {width: 1100, height: 800}});
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));

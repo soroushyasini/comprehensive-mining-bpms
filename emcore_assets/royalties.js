@@ -148,6 +148,7 @@
                 label: 'جست‌وجوی معدن',
                 allowExternal: false,
                 multiple: false,
+                closeOnSelect: true,
                 search(term) {
                     const words = normalize(term).split(' ').filter(Boolean);
                     const items = mines.filter(mine => {
