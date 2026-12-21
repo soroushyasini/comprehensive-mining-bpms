@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/_module_permissions.php';
 require_once __DIR__ . '/_royalty_payments.php';
+require_once __DIR__ . '/_royalty_assessments.php';
 
 const EMCORE_ROYALTIES_MODULE = 'royalties';
 
@@ -25,8 +26,11 @@ $letterActions = [
     'letter_organizations' => 'emcore_correspondence_organizations',
     'letter_browse' => 'emcore_correspondence_browse',
 ];
-$writeActions = ['payment_create' => 'create', 'payment_update' => 'update', 'payment_delete' => 'delete'];
-$action = emcore_action(array_merge(['lookups', 'get_mine', 'payment_list'],
+$writeActions = [
+    'payment_create' => 'create', 'payment_update' => 'update', 'payment_delete' => 'delete',
+    'assessment_create' => 'create', 'assessment_update' => 'update', 'assessment_delete' => 'delete',
+];
+$action = emcore_action(array_merge(['lookups', 'get_mine', 'payment_list', 'assessment_list'],
     array_keys($letterActions), array_keys($writeActions)));
 $actor = emcore_require_permission(EMCORE_ROYALTIES_MODULE, 'read')['USR_UID'];
 $db = emcore_db();
@@ -49,6 +53,7 @@ if ($action === 'lookups') {
         'data' => ['mines' => $mines],
         'permissions' => emcore_module_permissions(EMCORE_ROYALTIES_MODULE),
         'csrf_token' => emcore_csrf_token(),
+        'today' => emcore_mh_today(),
     ]);
 }
 
@@ -57,14 +62,33 @@ $mine = emcore_royalties_mine($db, $mineId);
 if ($action === 'get_mine') {
     emcore_json(['success' => true, 'data' => $mine]);
 }
-emcore_royalty_payments_require_schema($db);
 if (isset($letterActions[$action])) {
-    if (isset($_POST['id'])) {
-        emcore_royalty_payment_row($db, $mineId, emcore_positive_id('id'));
+    $scope = $_POST['letter_scope'] ?? 'payment';
+    if ($scope === 'assessment' && !isset($_POST['id'])) {
+        emcore_royalty_assessments_require_schema($db);
+        if (isset($_POST['assessment_id'])) {
+            emcore_royalty_assessment_row($db, $mineId, emcore_positive_id('assessment_id'));
+        }
+    } elseif ($scope === 'payment' && !isset($_POST['assessment_id'])) {
+        emcore_royalty_payments_require_schema($db);
+        if (isset($_POST['id'])) {
+            emcore_royalty_payment_row($db, $mineId, emcore_positive_id('id'));
+        }
+    } else {
+        throw new EmcoreHttpException(422, 'نوع پروندهٔ مکاتبات نامعتبر است');
     }
-    emcore_royalty_payment_require_connection();
+    emcore_royalty_require_connection();
     emcore_json(['success' => true, 'data' => $letterActions[$action]($actor, $_POST)]);
 }
+if (strpos($action, 'assessment_') === 0) {
+    emcore_royalty_assessments_require_schema($db);
+    if ($action === 'assessment_list') {
+        emcore_json(['success' => true, 'data' => emcore_royalty_assessment_list($db, $mineId, $actor)]);
+    }
+    $data = emcore_royalty_assessment_write($db, $mineId, $actor, $action);
+    emcore_json(['success' => true, 'data' => $data], $action === 'assessment_create' ? 201 : 200);
+}
+emcore_royalty_payments_require_schema($db);
 if ($action === 'payment_list') {
     emcore_json(['success' => true, 'data' => emcore_royalty_payment_list($db, $mineId, $actor)]);
 }

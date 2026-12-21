@@ -18,7 +18,7 @@ if ($path === '/fixture-jquery.js') {
     readfile(getenv('EMCORE_FIXTURE_JQUERY'));
     exit;
 }
-if (preg_match('~^/emcore_assets/((?:emcore-ui|royalties|correspondence-browser)\.(?:js|css)|fonts/Vazirmatn-(?:Regular|Medium|SemiBold|Bold)\.ttf)$~', $path)) {
+if (preg_match('~^/emcore_assets/((?:emcore-ui|royalties|royalties-assessments|correspondence-browser)\.(?:js|css)|fonts/Vazirmatn-(?:Regular|Medium|SemiBold|Bold)\.ttf)$~', $path)) {
     $types = ['js' => 'application/javascript', 'css' => 'text/css', 'ttf' => 'font/ttf'];
     header('Content-Type: ' . $types[pathinfo($path, PATHINFO_EXTENSION)]);
     readfile($repo . $path);
@@ -48,7 +48,7 @@ if ($path === '/fixture/state') {
             emcore_db()->prepare("UPDATE fixture_flags SET $flag=? WHERE id=1")->execute([(int)$_POST[$flag]]);
         }
     }
-    $audit = emcore_db()->query("SELECT action, entity_id, before_data, after_data FROM emcore_audit_log
+    $audit = emcore_db()->query("SELECT action, entity_type, entity_id, before_data, after_data FROM emcore_audit_log
         WHERE module_key='royalties' ORDER BY id")->fetchAll();
     emcore_json(['audit' => $audit]);
 }

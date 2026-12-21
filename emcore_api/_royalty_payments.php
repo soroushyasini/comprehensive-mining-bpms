@@ -1,6 +1,6 @@
 <?php
 
-require_once __DIR__ . '/_correspondence.php';
+require_once __DIR__ . '/_royalty_correspondence.php';
 
 function emcore_royalty_payments_require_schema($db)
 {
@@ -25,27 +25,11 @@ function emcore_royalty_payment_row($db, $mineId, $id, $lock = false)
 
 function emcore_royalty_payment_public($row, $actor, &$connected)
 {
-    $letter = null;
-    if ($connected) {
-        try {
-            $letter = emcore_correspondence_resolve($actor, (string)$row['letter_id'], true);
-        } catch (EmcoreHttpException $error) {
-            if ($error->status !== 503) {
-                throw $error;
-            }
-            $connected = false;
-        }
-    }
-    if ($letter !== null) {
-        $letter['id'] = (string)$row['letter_id'];
-    }
     return [
         'id' => (string)$row['id'],
         'description' => $row['description'],
         'lock_version' => (int)$row['lock_version'],
-        'letter' => $letter,
-        'letter_status' => $letter !== null ? 'available' : ($connected ? 'restricted' : 'unavailable'),
-    ];
+    ] + emcore_royalty_letter_public($row['letter_id'], $actor, $connected);
 }
 
 function emcore_royalty_payment_list($db, $mineId, $actor)
@@ -59,13 +43,6 @@ function emcore_royalty_payment_list($db, $mineId, $actor)
         $items[] = emcore_royalty_payment_public($row, $actor, $connected);
     }
     return ['items' => $items, 'correspondence_available' => $connected];
-}
-
-function emcore_royalty_payment_require_connection()
-{
-    if (!emcore_correspondence_enabled()) {
-        throw new EmcoreHttpException(503, 'اتصال به سامانهٔ مکاتبات در دسترس نیست');
-    }
 }
 
 function emcore_royalty_payment_assert_unique($db, $mineId, $letterId, $id = null)
@@ -97,7 +74,7 @@ function emcore_royalty_payment_write($db, $mineId, $actor, $action)
         if ($delete) {
             // Removing an existing local link is permitted even if its letter is no
             // longer visible, but a provider outage must not be mistaken for that.
-            emcore_royalty_payment_require_connection();
+            emcore_royalty_require_connection();
             emcore_correspondence_resolve($actor, (string)$before['letter_id'], true);
             $db->prepare('DELETE FROM emcore_royalty_payment_letters WHERE id = ?')->execute([$id]);
             emcore_audit(EMCORE_ROYALTIES_MODULE, 'delete', 'royalty_payment_letter', $id, $before, null);
@@ -108,7 +85,7 @@ function emcore_royalty_payment_write($db, $mineId, $actor, $action)
             ? emcore_correspondence_id($_POST['letter_id'] ?? null)
             : (string)$before['letter_id'];
         if ($create || $letterId !== (string)$before['letter_id']) {
-            emcore_royalty_payment_require_connection();
+            emcore_royalty_require_connection();
             emcore_correspondence_resolve($actor, $letterId);
             emcore_royalty_payment_assert_unique($db, $mineId, $letterId, $id);
         }

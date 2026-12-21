@@ -80,6 +80,57 @@
 .emcore-royalties .ry-payment-editor .ec-letter-selection { overflow-wrap: anywhere; }
 .emcore-royalties .ry-payment-editor .ec-message.error,
 .emcore-royalties .ry-payment-status.error { color: var(--ec-danger); }
+.emcore-royalties .ry-assessment-head, .emcore-royalties .ry-assessment-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.emcore-royalties .ry-assessment-list, .emcore-royalties .ry-assessment-detail-rows {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  min-width: 0;
+}
+.emcore-royalties .ry-assessment-row, .emcore-royalties .ry-assessment-detail-edit {
+  border: 1px solid var(--ec-line);
+  border-radius: 8px;
+  padding: 14px;
+  min-width: 0;
+}
+.emcore-royalties .ry-assessment-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+  margin: 14px 0;
+  padding: 12px;
+  background: #f6f7f4;
+  border-radius: 6px;
+}
+.emcore-royalties .ry-assessment-facts dt { font-size: 13px; font-weight: 500; color: #626264; }
+.emcore-royalties .ry-assessment-facts dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.emcore-royalties .ry-assessment-editor { display: grid; gap: 14px; margin-top: 14px; min-width: 0; }
+.emcore-royalties .ry-assessment-editor .ec-grid > div { min-width: 0; }
+.emcore-royalties .ry-assessment-editor .ec-date-field input { padding-inline-start: 10px; }
+.emcore-royalties .ry-assessment-editor .ec-date-trigger { flex-shrink: 0; }
+.emcore-royalties .ry-assessment-editor .ec-letter-workspace { min-width: 0; }
+.emcore-royalties .ry-assessment-editor .ec-message.error,
+.emcore-royalties .ry-assessment-status.error { color: var(--ec-danger); }
+.emcore-royalties .ry-assessment-detail-edit .ec-grid { margin-top: 12px; }
+.emcore-royalties .ry-assessment-detail-form, .emcore-royalties .ry-assessment-detail-view { margin-top: 10px; }
+.emcore-royalties .ry-assessment-detail-form summary, .emcore-royalties .ry-assessment-detail-view summary { cursor: pointer; font-weight: 600; }
+.emcore-royalties .ry-assessment-detail-form > button { margin-top: 10px; }
+.emcore-royalties .ry-assessment-table-scroll { max-width: 100%; overflow-x: auto; margin-top: 10px; }
+.emcore-royalties .ry-assessment-table { width: 100%; border-collapse: collapse; }
+.emcore-royalties .ry-assessment-table :is(th,td) {
+  min-width: 110px;
+  padding: 8px;
+  border-bottom: 1px solid var(--ec-line);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.emcore-royalties .ry-assessment-table th { background: #f6f7f4; font-weight: 600; }
 @media (max-width: 600px) {
   .emcore-royalties .ry-masthead { padding: 14px; }
   .emcore-royalties .ry-masthead h1 { font-size: 20px; }

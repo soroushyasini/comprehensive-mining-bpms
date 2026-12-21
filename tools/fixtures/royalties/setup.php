@@ -42,7 +42,8 @@ $db->exec("INSERT INTO emcore_user_permissions (usr_uid,module_key,can_create,ca
 ('55555555555555555555555555555555','royalties',1,1,1,1)");
 $db->exec($migration);
 foreach (['002_emcore_audit_log.sql', '019_emcore_mine_history.sql', '032_emcore_mine_permits.sql',
-    '037_emcore_royalty_payment_letters.sql', '037_emcore_royalty_payment_letters.sql'] as $file) {
+    '037_emcore_royalty_payment_letters.sql', '037_emcore_royalty_payment_letters.sql',
+    '038_emcore_royalty_assessments.sql', '038_emcore_royalty_assessments.sql'] as $file) {
     $db->exec(file_get_contents($repo . '/database/migrations/' . $file));
 }
 $db->exec("CREATE TABLE fixture_flags (id INT PRIMARY KEY, fail_letters TINYINT DEFAULT 0,

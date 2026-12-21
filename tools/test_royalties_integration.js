@@ -122,7 +122,7 @@ async function state(flags = {}) {
     const replacement = (await lookup('payment_update', {id: firstPayment.id, lock_version: 3,
         description: 'نامه جایگزین', letter_id: large})).data;
     assert.equal(replacement.lock_version, 4);
-    const journal = (await state()).audit;
+    const journal = (await state()).audit.filter(row => row.entity_type === 'royalty_payment_letter');
     const replacementAudit = journal.find(row => row.entity_id === firstPayment.id && row.action === 'update' &&
         JSON.parse(row.after_data).lock_version === 4);
     assert.equal(String(JSON.parse(replacementAudit.before_data).letter_id), '879');
@@ -151,4 +151,107 @@ async function state(flags = {}) {
     await lookup('payment_delete', {id: restricted.id, lock_version: 1});
     assert.equal((await lookup('payment_list')).data.items.length, 0);
     console.log('Royalties payments API: letter scope, duplicate, large IDs, CSRF, version, outage, audit rollback and replacement passed.');
+
+    const sampleDetail = {mineral_name: 'مگنتیت (غیرپلاسری)', mineral_type: '',
+        nominal_extraction: '۱۰٬۰۰۰', actual_extraction: '۰', considered_extraction: '۵٬۸۶۳',
+        over_extraction: '0', over_extraction_damage: '0', actual_five_months: '0',
+        base_price: '۲٬۱۳۳٬۲۵۰', royalty_amount: '۱۲٬۵۰۷٬۲۴۴٬۷۵۰'};
+    const sample = {performance_year: '۱۴۰۴', period_start_fa: '۱۴۰۴/۰۱/۰۱',
+        period_end_fa: '۱۴۰۴/۱۲/۲۹', notice_number: '۹۳۸۶۶۸۷', notice_date_fa: '۱۴۰۵/۰۹/۱۲',
+        royalty_amount: '۱۲٬۵۰۷٬۲۴۴٬۷۵۰', prior_debt: '۴۱٬۰۸۴٬۱۳۱٬۳۷۵',
+        announced_balance: '۴۸٬۷۲۹٬۳۷۶٬۱۲۵', details: JSON.stringify([sampleDetail])};
+    await call('editor', 'assessment_create', {mine_id, ...sample}, 403, false);
+    await lookup('assessment_create', sample, 403, 'reader');
+    await lookup('assessment_list', {}, 403, 'mines_only');
+    for (const invalid of [{performance_year: '2026'}, {royalty_amount: ''}, {royalty_amount: '12,34'},
+        {royalty_amount: '1.5'}, {royalty_amount: '100000000000000000000'}, {period_start_fa:'1404/12/30'},
+        {period_end_fa:'1403/12/29'}, {notice_date_fa:'1405/07/31'}, {details:'{}'},
+        {details:JSON.stringify([{mineral_name:''}])}, {details:JSON.stringify([{mineral_name:'سنگ', actual_extraction:'-1'}])},
+        {details:JSON.stringify([{mineral_name:'سنگ', considered_extraction:'1.2345'}])}]) {
+        await lookup('assessment_create', {...sample, ...invalid}, 422);
+    }
+    const assessment = (await lookup('assessment_create', sample, 201)).data;
+    const yearRow = (await lookup('assessment_list')).data.items[0];
+    assert.equal(yearRow.performance_year, 1404);
+    assert.equal(yearRow.notice_date_fa, '1405/09/12');
+    assert.equal(yearRow.royalty_amount, '12507244750');
+    assert.equal(yearRow.prior_debt, '41084131375');
+    assert.equal(yearRow.announced_balance, '48729376125');
+    assert.equal(yearRow.letter_status, 'none');
+    assert.equal(yearRow.details[0].considered_extraction, '5863.000');
+    assert.equal(yearRow.details[0].actual_extraction, '0.000');
+    assert.equal(yearRow.details[0].base_price, '2133250');
+    assert.equal(yearRow.details[0].mineral_type, null);
+    assert.equal((await lookup('payment_list')).data.items.length, 0, 'assessment does not create payments');
+    await lookup('assessment_create', sample, 409);
+    await call('mines_only', 'delete', {id: 1}, 409, true, minesEndpoint);
+    const differentMine = (await lookup('assessment_create', {mine_id:2, performance_year:'1404',
+        royalty_amount:'۰'}, 201)).data;
+    const otherRow = (await lookup('assessment_list', {mine_id:2})).data.items[0];
+    assert.equal(otherRow.royalty_amount, '0');
+    assert.equal(otherRow.prior_debt, null);
+    assert.deepEqual(otherRow.details, []);
+    await lookup('letter_browse', {letter_scope:'assessment', assessment_id:assessment.id, mine_id:2}, 404);
+    await lookup('letter_browse', {letter_scope:'assessment', id:assessment.id}, 422);
+    const browserLetters = (await lookup('letter_browse', {letter_scope:'assessment', assessment_id:assessment.id})).data.items;
+    assert.ok(browserLetters.some(row => row.id === '880'));
+    const assessmentEdit = {id:assessment.id, lock_version:1, ...sample};
+    await lookup('assessment_update', {...assessmentEdit, mine_id:2}, 404);
+    await lookup('assessment_update', assessmentEdit, 403, 'reader');
+    await lookup('assessment_update', {...assessmentEdit, letter_id:'999'}, 404);
+    const secondDetail = {mineral_name:'هماتیت', actual_extraction:'۱٬۲۳۴٫۵۶۷',
+        royalty_amount:'90071992547409930001'};
+    const linked = (await lookup('assessment_update', {...assessmentEdit, letter_id:'880',
+        details:JSON.stringify([sampleDetail, secondDetail])})).data;
+    assert.equal(linked.lock_version, 2);
+    const linkedRow = (await lookup('assessment_list')).data.items[0];
+    assert.equal(linkedRow.details.length, 2);
+    assert.equal(linkedRow.details[1].actual_extraction, '1234.567');
+    assert.equal(linkedRow.details[1].royalty_amount, '90071992547409930001');
+    assert.equal(linkedRow.royalty_amount, '12507244750', 'reported annual amount is preserved');
+    assert.equal(linkedRow.letter.id, '880');
+    await lookup('assessment_update', assessmentEdit, 409);
+    const readerRow = (await lookup('assessment_list', {}, 200, 'reader')).data.items[0];
+    assert.equal(readerRow.letter_status, 'restricted');
+    assert.equal(readerRow.letter, null);
+    assert.equal(readerRow.letter_id, undefined);
+    await state({revoke_letter:1});
+    assert.equal((await lookup('assessment_list')).data.items[0].letter_status, 'restricted');
+    await state({revoke_letter:0, fail_letters:1});
+    const offlineAssessment = (await lookup('assessment_list')).data.items[0];
+    assert.equal(offlineAssessment.letter_status, 'unavailable');
+    assert.equal(offlineAssessment.royalty_amount, '12507244750');
+    await lookup('assessment_update', {...assessmentEdit, lock_version:2, letter_id:large}, 503);
+    await lookup('assessment_update', {...assessmentEdit, lock_version:2, letter_id:''}, 503);
+    const {details: ignored, ...withoutDetails} = assessmentEdit;
+    await lookup('assessment_update', {...withoutDetails, lock_version:2});
+    assert.equal((await lookup('assessment_list')).data.items[0].details.length, 2);
+    await lookup('assessment_create', {performance_year:'1403', royalty_amount:'0'}, 201);
+    await state({fail_letters:0, fail_audit:1});
+    await lookup('assessment_update', {...assessmentEdit, lock_version:3, details:'[]'}, 500);
+    await lookup('assessment_delete', {id:assessment.id, lock_version:3}, 500);
+    assert.equal((await lookup('assessment_list')).data.items.find(row => row.id === assessment.id).details.length, 2);
+    await state({fail_audit:0});
+    await lookup('assessment_update', {...withoutDetails, lock_version:3, letter_id:large});
+    assert.equal((await lookup('assessment_list')).data.items[0].letter.id, large);
+    await lookup('assessment_update', {...withoutDetails, lock_version:4, letter_id:'', details:'[]'});
+    const unlinked = (await lookup('assessment_list')).data.items[0];
+    assert.equal(unlinked.letter_status, 'none');
+    assert.deepEqual(unlinked.details, []);
+    const annualJournal = (await state()).audit.filter(row=>row.entity_type === 'royalty_assessment' && row.entity_id === assessment.id);
+    const replacementAnnual = annualJournal.find(row=> row.action==='update' && JSON.parse(row.after_data).lock_version===4);
+    assert.equal(String(JSON.parse(replacementAnnual.before_data).letter_id), '880');
+    assert.equal(String(JSON.parse(replacementAnnual.after_data).letter_id), large);
+    assert.equal(JSON.parse(replacementAnnual.after_data).details.length, 2);
+    assert.equal(JSON.parse(annualJournal.at(-1).after_data).letter_id, null);
+    const annualRaceHeaders = await Promise.all([raceSession(), raceSession()]);
+    const annualRace = await Promise.all(annualRaceHeaders.map(headers => fetch(endpoint, {method:'POST', headers,
+        body:new URLSearchParams({action:'assessment_create', mine_id, performance_year:'1402', royalty_amount:'0'})})));
+    assert.deepEqual(annualRace.map(response=>response.status).sort(), [201,409]);
+    const allYears = (await lookup('assessment_list')).data.items;
+    assert.deepEqual(allYears.map(row=>row.performance_year), [1404,1403,1402]);
+    for (const row of allYears) await lookup('assessment_delete', {id:row.id, lock_version:row.lock_version});
+    await lookup('assessment_delete', {mine_id:2, id:differentMine.id, lock_version:1});
+    assert.equal((await lookup('assessment_list')).data.items.length, 0);
+    console.log('Annual assessments: sample, exact decimals, details, unique year, access, optional letters, outage, audit rollback and concurrent create passed.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

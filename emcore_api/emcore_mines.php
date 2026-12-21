@@ -116,6 +116,15 @@ if ($action === 'delete') {
                 throw new EmcoreHttpException(409, 'این معدن دارای مکاتبات پرداخت حقوق دولتی است و قابل حذف نیست');
             }
         }
+        $royaltyAssessmentsReady = $db->query("SELECT 1 FROM information_schema.TABLES
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='emcore_royalty_assessments'")->fetchColumn();
+        if ($royaltyAssessmentsReady) {
+            $assessments = $db->prepare('SELECT id FROM emcore_royalty_assessments WHERE mine_id = :id LIMIT 1');
+            $assessments->execute([':id' => $id]);
+            if ($assessments->fetch()) {
+                throw new EmcoreHttpException(409, 'این معدن دارای محاسبه‌نامهٔ حقوق دولتی است و قابل حذف نیست');
+            }
+        }
         $activeManager = $db->prepare(
             'SELECT id FROM emcore_mine_technical_managers WHERE mine_id = :id AND deleted_at IS NULL LIMIT 1'
         );

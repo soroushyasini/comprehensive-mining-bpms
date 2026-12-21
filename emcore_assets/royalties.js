@@ -10,7 +10,7 @@
     const caseView = root.find('.ry-case');
     const tabs = root.find('[data-ry-tab]');
     const panels = root.find('[data-ry-panel]');
-    let mines = [], permissions = {}, picker, selected = null, generation = 0, token = '';
+    let mines = [], permissions = {}, picker, selected = null, generation = 0, token = '', today = '';
     let retryAction = loadLookups;
     const paymentPanel = panels.filter('[data-ry-panel="payment"]');
     const paymentList = paymentPanel.find('.ry-payment-list');
@@ -18,6 +18,15 @@
     const paymentStatus = paymentPanel.find('.ry-payment-status');
     const paymentActions = paymentPanel.find('.ry-payment-actions');
     let activeTab = 'assessment', paymentRevision = 0, paymentDraft = null, paymentSaving = false;
+    const assessments = window.EmcoreRoyaltyAssessments
+        ? window.EmcoreRoyaltyAssessments.create({
+            panel: panels.filter('[data-ry-panel="assessment"]'),
+            api, permissions: () => permissions, mineId: () => selected && selected.mine_id,
+            today: () => today, setPickerDisabled: value => picker.setDisabled(value),
+            button, letterSummary
+        }) : null;
+    if (!assessments) panels.filter('[data-ry-panel="assessment"]').find('.ry-assessment-status')
+        .text('فایل محاسبه‌نامه‌ها بارگذاری نشده است. پنل را به‌روز کنید.').prop('hidden', false);
 
     function api(action, payload = {}) {
         return $.ajax({
@@ -49,7 +58,7 @@
     }
 
     function activateTab(key, focus = false) {
-        if (key !== activeTab && !leavePayment()) return false;
+        if (key !== activeTab && !leaveActiveTab()) return false;
         const changed = key !== activeTab;
         activeTab = key;
         tabs.each(function () {
@@ -59,11 +68,12 @@
         });
         panels.each(function () { this.hidden = this.dataset.ryPanel !== key; });
         if (changed && key === 'payment') loadPayments();
+        if (changed && key === 'assessment' && assessments) assessments.load();
         return true;
     }
 
     function chooseMine(items) {
-        if (!leavePayment()) {
+        if (!leaveActiveTab()) {
             picker.set(selected ? [selected] : []);
             return;
         }
@@ -89,9 +99,11 @@
             root.find('.ry-alias-line').prop('hidden', !mine.alias_name);
             root.find('.ry-readonly').prop('hidden',
                 Boolean(Number(permissions.can_create) || Number(permissions.can_update) || Number(permissions.can_delete)));
+            const alreadyAssessment = activeTab === 'assessment';
             activateTab('assessment');
             showMessage('');
             caseView.prop('hidden', false);
+            if (alreadyAssessment && assessments) assessments.load();
         }).fail(xhr => {
             if (requestGeneration !== generation) return;
             showMessage(UI.errorText(xhr), true, () => chooseMine([selected]));
@@ -111,6 +123,7 @@
             mines = response.data.mines;
             permissions = response.permissions || {};
             token = response.csrf_token || '';
+            today = response.today || '';
             picker = new UI.ParticipantPicker(root.find('.ry-picker'), {
                 label: 'جست‌وجوی معدن',
                 allowExternal: false,
@@ -168,12 +181,20 @@
         return true;
     }
 
+    function leaveActiveTab() {
+        if (activeTab === 'assessment' && assessments) return assessments.leave();
+        if (activeTab === 'payment') return leavePayment();
+        return true;
+    }
+
     function letterSummary(row) {
         const box = $('<div class="ry-payment-letter">');
         if (row.letter) {
             box.append($('<strong dir="auto">').text(row.letter.subject || 'بدون موضوع'),
                 $('<small>').append($('<bdi dir="auto">').text(UI.persianDigits(row.letter.registry_number)),
                     ' · ', row.letter.registry_name));
+        } else if (row.letter_status === 'none') {
+            box.append($('<span>').text('نامه‌ای پیوند نخورده است'));
         } else {
             box.append($('<span class="ec-badge warning">').text(row.letter_status === 'restricted'
                 ? 'نامه برای شما قابل مشاهده نیست' : 'دسترسی به مکاتبات برقرار نیست'));
@@ -310,7 +331,7 @@
     paymentPanel.find('.ry-payment-refresh').on('click', loadPayments);
     paymentPanel.find('.ry-payment-add').on('click', function () { openPaymentEditor(null, this); });
     window.addEventListener('beforeunload', event => {
-        if (paymentSaving || paymentDirty()) {
+        if (paymentSaving || paymentDirty() || (assessments && assessments.hasUnsavedChanges())) {
             event.preventDefault();
             event.returnValue = '';
         }
