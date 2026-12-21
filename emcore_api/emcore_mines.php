@@ -125,6 +125,15 @@ if ($action === 'delete') {
                 throw new EmcoreHttpException(409, 'این معدن دارای محاسبه‌نامهٔ حقوق دولتی است و قابل حذف نیست');
             }
         }
+        $royaltyCadastreReady = $db->query("SELECT 1 FROM information_schema.TABLES
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='emcore_royalty_cadastre_snapshots'")->fetchColumn();
+        if ($royaltyCadastreReady) {
+            $snapshots = $db->prepare('SELECT id FROM emcore_royalty_cadastre_snapshots WHERE mine_id = :id LIMIT 1');
+            $snapshots->execute([':id' => $id]);
+            if ($snapshots->fetch()) {
+                throw new EmcoreHttpException(409, 'این معدن دارای اعلام ماهانهٔ کاداستر است و قابل حذف نیست');
+            }
+        }
         $activeManager = $db->prepare(
             'SELECT id FROM emcore_mine_technical_managers WHERE mine_id = :id AND deleted_at IS NULL LIMIT 1'
         );

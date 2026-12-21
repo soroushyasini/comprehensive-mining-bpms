@@ -1,6 +1,6 @@
 <link rel="stylesheet" href="/emcore_assets/emcore-ui.css">
 <link rel="stylesheet" href="/emcore_assets/correspondence-browser.css?v=1">
-<link rel="stylesheet" href="/emcore_assets/royalties.css?v=3.0">
+<link rel="stylesheet" href="/emcore_assets/royalties.css?v=4.0">
 <section class="emcore-ui emcore-royalties" data-emcore-royalties dir="rtl" lang="fa" aria-label="حقوق دولتی">
   <header class="ry-masthead">
     <div><h1>حقوق دولتی معادن</h1><p>پروندهٔ سالانه و ماهانهٔ معدن</p></div>
@@ -41,7 +41,18 @@
           <div class="ry-assessment-list" aria-live="polite"></div>
           <div class="ry-assessment-editor" hidden></div>
         </section>
-        <section class="ry-tab-panel" role="tabpanel" data-ry-panel="cadastre" hidden><h3>اعلام کاداستر</h3><p>ثبت و مشاهدهٔ اعلام‌های ماهانه در فاز چهارم فعال می‌شود.</p></section>
+        <section class="ry-tab-panel" role="tabpanel" data-ry-panel="cadastre" hidden>
+          <div class="ry-cadastre-head">
+            <h3>اعلام‌های ماهانهٔ کاداستر</h3>
+            <div class="ec-actions ry-cadastre-actions">
+              <button type="button" class="ec-btn ry-cadastre-refresh">به‌روزرسانی</button>
+              <button type="button" class="ec-btn ec-primary ry-cadastre-add" hidden>ثبت اعلام ماهانه</button>
+            </div>
+          </div>
+          <p class="ec-message ry-cadastre-status" role="status" aria-live="polite" hidden></p>
+          <div class="ry-cadastre-list" aria-live="polite"></div>
+          <div class="ry-cadastre-editor" hidden></div>
+        </section>
         <section class="ry-tab-panel" role="tabpanel" data-ry-panel="payment" hidden>
           <div class="ry-payment-head">
             <h3>مکاتبات پرداخت</h3>
@@ -61,4 +72,5 @@
 <script src="/emcore_assets/emcore-ui.js"></script>
 <script src="/emcore_assets/correspondence-browser.js?v=1"></script>
 <script src="/emcore_assets/royalties-assessments.js?v=1.0"></script>
-<script src="/emcore_assets/royalties.js?v=3.0"></script>
+<script src="/emcore_assets/royalties-cadastre.js?v=1.0"></script>
+<script src="/emcore_assets/royalties.js?v=4.0"></script>

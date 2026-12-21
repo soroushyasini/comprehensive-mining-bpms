@@ -35,7 +35,7 @@ function emcore_mh_storage_ready()
 
 function emcore_mh_extensions($role)
 {
-    if ($role === 'permit_image') return ['jpg','jpeg','png'];
+    if (in_array($role, ['permit_image','cadastre_image'], true)) return ['jpg','jpeg','png'];
     return ['doc','docx','pdf','xls','xlsx','jpg','jpeg','png'];
 }
 
@@ -83,13 +83,17 @@ function emcore_mh_validate_upload($role)
 
 function emcore_mh_store_upload($file, $ownerId, $collection = 'history')
 {
-    if (!in_array($collection, ['history','permits'], true)) throw new InvalidArgumentException('Invalid mine upload collection.');
+    if (!in_array($collection, ['history','permits','royalty_cadastre'], true)) throw new InvalidArgumentException('Invalid mine upload collection.');
     $relative = $collection . '/' . $ownerId;
-    $directory = emcore_mh_storage_root().DIRECTORY_SEPARATOR.str_replace('/',DIRECTORY_SEPARATOR,$relative);
+    $directory = rtrim(emcore_mh_storage_root(), '/\\').DIRECTORY_SEPARATOR.str_replace('/',DIRECTORY_SEPARATOR,$relative);
     if (!is_dir($directory) && !mkdir($directory,0770,true) && !is_dir($directory)) throw new RuntimeException('Unable to create mine history storage directory.');
     // Check containment after mkdir too, to reject pre-existing symlink directories.
     $resolved = realpath($directory); $prefix = rtrim(emcore_mh_storage_root(),'/\\').DIRECTORY_SEPARATOR;
     if ($resolved === false || stripos($resolved,$prefix) !== 0) throw new RuntimeException('Invalid mine history storage directory.');
+    if ($collection === 'royalty_cadastre' &&
+        (DIRECTORY_SEPARATOR === '\\' ? strcasecmp($resolved, $directory) !== 0 : $resolved !== $directory)) {
+        throw new RuntimeException('Invalid royalty cadastre storage directory.');
+    }
     $stored = bin2hex(random_bytes(16)).'.'.$file['extension'];
     $absolute = $resolved.DIRECTORY_SEPARATOR.$stored;
     if (!move_uploaded_file($file['temporary_path'],$absolute)) throw new RuntimeException('Unable to store mine history upload.');
@@ -108,6 +112,7 @@ function emcore_mh_file_path($relative, $collection = 'history')
     $patterns = [
         'history' => '~^history/[1-9][0-9]*/[a-f0-9]{32}\.(pdf|jpg|jpeg|png|doc|docx|xls|xlsx)$~D',
         'permits' => '~^permits/[1-9][0-9]*/[a-f0-9]{32}\.(jpg|jpeg|png)$~D',
+        'royalty_cadastre' => '~^royalty_cadastre/[1-9][0-9]*/[a-f0-9]{32}\.(jpg|jpeg|png)$~D',
     ];
     if (!isset($patterns[$collection]) || !preg_match($patterns[$collection],$relative)) throw new RuntimeException('Invalid mine file path.');
     $root = emcore_mh_storage_root(); $path = realpath($root.DIRECTORY_SEPARATOR.str_replace('/',DIRECTORY_SEPARATOR,$relative));

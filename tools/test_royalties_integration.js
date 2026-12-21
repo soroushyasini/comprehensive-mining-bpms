@@ -6,11 +6,13 @@ const endpoint = 'http://127.0.0.1:33468/emcore_api/emcore_royalties.php';
 const sessions = new Map();
 async function call(actor, action, payload = {}, expected = 200, csrf = true, url = endpoint) {
     const session = sessions.get(actor) || {};
+    const body = payload instanceof FormData ? payload : new URLSearchParams(payload);
+    body.set('action', action);
     const response = await fetch(url, {
         method: 'POST',
         headers: {'X-Royalties-Fixture-Actor': actor, ...(session.cookie ? {Cookie: session.cookie} : {}),
             ...(csrf && session.token ? {'X-CSRF-Token': session.token} : {})},
-        body: new URLSearchParams({action, ...payload})
+        body
     });
     const result = await response.json();
     assert.equal(response.status, expected, JSON.stringify(result));
@@ -254,4 +256,122 @@ async function state(flags = {}) {
     await lookup('assessment_delete', {mine_id:2, id:differentMine.id, lock_version:1});
     assert.equal((await lookup('assessment_list')).data.items.length, 0);
     console.log('Annual assessments: sample, exact decimals, details, unique year, access, optional letters, outage, audit rollback and concurrent create passed.');
+
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=', 'base64');
+    const replacementPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+    const month = {mine_id, observation_year:'۱۴۰۵', observation_month:'۰۹', payable_balance:'۰'};
+    function upload(fields, bytes = png, filename = 'تصویر کاداستر.png', type = 'image/png') {
+        const form = new FormData();
+        for (const [key,value] of Object.entries(fields)) form.set(key, String(value));
+        if (bytes !== null) form.set('file', new Blob([bytes], {type}), filename);
+        return form;
+    }
+    async function image(actor, fields, expected = 200, download = false) {
+        const session = sessions.get(actor) || {};
+        const response = await fetch(endpoint, {method:'POST',
+            headers:{'X-Royalties-Fixture-Actor':actor, ...(session.cookie?{Cookie:session.cookie}:{})},
+            body:new URLSearchParams({action:download?'cadastre_download':'cadastre_image',...fields})});
+        assert.equal(response.status, expected);
+        if (expected !== 200) return response.json();
+        assert.match(response.headers.get('content-type'), /^image\/png/);
+        assert.match(response.headers.get('content-disposition'), download ? /^attachment/ : /^inline/);
+        return Buffer.from(await response.arrayBuffer());
+    }
+    await call('editor', 'cadastre_create', month, 422);
+    await call('editor', 'cadastre_create', upload(month), 403, false);
+    await call('reader', 'cadastre_create', upload(month), 403);
+    await call('mines_only', 'cadastre_list', {mine_id}, 403);
+    for (const invalid of [{payable_balance:''}, {payable_balance:'12,34'}, {observation_month:'13'},
+        {observation_year:'2026'}, {notice_date_fa:'1405/07/31'}]) {
+        await call('editor','cadastre_create',upload({...month,...invalid}),422);
+    }
+    await call('editor','cadastre_create',upload(month,Buffer.from('%PDF-1.4'),'fake.png'),422);
+    await call('editor','cadastre_create',upload(month,png,'fake.pdf'),422);
+    await call('editor','cadastre_create',upload(month,png.subarray(0,png.length-12)),422);
+    await call('editor','cadastre_create',upload(month,Buffer.concat([png,Buffer.alloc(1048576)])),422);
+    const fileCountBefore = (await state()).file_count;
+    const zero = (await call('editor','cadastre_create',upload(month),201)).data;
+    const zeroList = (await lookup('cadastre_list')).data;
+    assert.equal(zeroList.storage_ready, true);
+    assert.equal(zeroList.max_upload_bytes, 1048576);
+    assert.equal(zeroList.items[0].payable_balance, '0');
+    assert.equal(zeroList.items[0].confirmed_payments, null);
+    assert.equal(zeroList.items[0].notice_date_fa, null);
+    assert.equal(zeroList.items[0].original_filename, 'تصویر کاداستر.png');
+    assert.equal(zeroList.items[0].storage_path, undefined);
+    assert.equal((await state()).file_count, fileCountBefore+1);
+    assert.deepEqual(await image('reader',{mine_id,id:zero.id},200,true),png);
+    await image('reader',{mine_id:2,id:zero.id},404);
+    await image('mines_only',{mine_id,id:zero.id},403);
+    await image('anonymous',{mine_id,id:zero.id},401);
+    const duplicateMonth = await call('editor','cadastre_create',upload(month),409);
+    assert.equal(duplicateMonth.details.existing_id,zero.id);
+    assert.equal((await state()).file_count,fileCountBefore+1);
+    const allAmounts = {...month, observation_month:'۱۰', notice_number:'۴۷۷۱۴۱۷', notice_date_fa:'۱۴۰۳/۱۲/۱۸',
+        notified_royalty_amount:'۱۶٬۰۲۳٬۵۰۰٬۰۰۰', extraction_damage:'۰', discount_amount:'۰',
+        current_year_royalty:'۰', prior_years_debt:'۲۸٬۴۳۰٬۶۰۰٬۰۰۰', late_penalties:'۱۵٬۴۶۲٬۵۴۷٬۵۱۹',
+        confirmed_payments:'۴٬۸۶۲٬۰۰۰٬۰۰۰', payable_balance:'۳۹٬۰۳۱٬۱۴۷٬۵۱۹'};
+    const secondMonth = (await call('editor','cadastre_create',upload(allAmounts),201)).data;
+    const repeated = (await call('editor','cadastre_create',upload({...allAmounts,observation_month:'۱۱'}),201)).data;
+    const otherMineMonth = (await call('editor','cadastre_create',upload({...month,mine_id:2}),201)).data;
+    const monthlyList = (await lookup('cadastre_list')).data.items;
+    assert.deepEqual(monthlyList.map(row=>Number(row.observation_month)),[11,10,9]);
+    assert.equal(monthlyList[0].payable_balance,monthlyList[1].payable_balance);
+    assert.equal(monthlyList[0].payable_balance,'39031147519');
+    assert.equal(monthlyList[1].notice_date_fa,'1403/12/18');
+    assert.equal(monthlyList[1].confirmed_payments,'4862000000');
+    assert.equal(monthlyList[1].discount_amount,'0');
+    await call('mines_only','delete',{id:1},409,true,minesEndpoint);
+    await call('editor','cadastre_update',{...month,mine_id:2,id:zero.id,lock_version:1},404);
+    await call('reader','cadastre_update',{...month,id:zero.id,lock_version:1},403);
+    await call('editor','cadastre_update',{...month,id:zero.id,lock_version:1,observation_month:'10'},409);
+    const monthlyEdit = {...month,id:zero.id,lock_version:1,payable_balance:'90071992547409930001'};
+    await call('editor','cadastre_update',monthlyEdit);
+    assert.deepEqual(await image('reader',{mine_id,id:zero.id}),png);
+    await call('editor','cadastre_update',monthlyEdit,409);
+    await image('reader',{mine_id,id:zero.id,lock_version:1},409);
+    const version2 = {...monthlyEdit,lock_version:2,payable_balance:'۴٬۰۰۰'};
+    await call('editor','cadastre_update',upload(version2,Buffer.from('bad')),422);
+    assert.deepEqual(await image('reader',{mine_id,id:zero.id}),png);
+    await state({fail_audit:1});
+    const beforeRollback = (await state()).file_count;
+    await call('editor','cadastre_update',upload(version2,replacementPng,'تصویر جدید.png'),500);
+    const afterRollback = (await lookup('cadastre_list')).data.items.find(row=>row.id===zero.id);
+    assert.equal(afterRollback.payable_balance,'90071992547409930001');
+    assert.equal(afterRollback.lock_version,2);
+    assert.equal(afterRollback.original_filename,'تصویر کاداستر.png');
+    assert.deepEqual(await image('reader',{mine_id,id:zero.id}),png);
+    assert.equal((await state()).file_count,beforeRollback);
+    await call('editor','cadastre_create',upload({...month,observation_month:'12'}),500);
+    assert.equal((await state()).file_count,beforeRollback);
+    await call('editor','cadastre_delete',{mine_id,id:zero.id,lock_version:2},500);
+    await state({fail_audit:0,fail_storage:1});
+    const offlineCadastre = (await lookup('cadastre_list')).data;
+    assert.equal(offlineCadastre.storage_ready,false);
+    assert.equal(offlineCadastre.items.find(row=>row.id===zero.id).payable_balance,'90071992547409930001');
+    await image('reader',{mine_id,id:zero.id},503);
+    await call('editor','cadastre_update',upload(version2,replacementPng),503);
+    await call('editor','cadastre_update',version2);
+    await state({fail_storage:0});
+    assert.deepEqual(await image('reader',{mine_id,id:zero.id}),png);
+    await call('editor','cadastre_update',upload({...version2,lock_version:3},replacementPng,'تصویر جدید.png'));
+    assert.deepEqual(await image('reader',{mine_id,id:zero.id}),replacementPng);
+    assert.equal((await state()).file_count,beforeRollback+1);
+    const auditCadastre = (await state()).audit.filter(row=>row.entity_type==='royalty_cadastre_snapshot'&&row.entity_id===zero.id);
+    const lastImageAudit = auditCadastre.at(-1);
+    assert.notEqual(JSON.parse(lastImageAudit.before_data).sha256,JSON.parse(lastImageAudit.after_data).sha256);
+    const monthlyRaceHeaders = await Promise.all([raceSession(),raceSession()]);
+    const raceMonth = await Promise.all(monthlyRaceHeaders.map(headers=>{
+        const body = upload({...month,observation_month:'12'});
+        body.set('action','cadastre_create');
+        return fetch(endpoint,{method:'POST',headers,body});
+    }));
+    assert.deepEqual(raceMonth.map(response=>response.status).sort(),[201,409]);
+    const cadastreRows = (await lookup('cadastre_list')).data.items;
+    assert.equal(cadastreRows.length,4);
+    for (const row of cadastreRows) await lookup('cadastre_delete',{id:row.id,lock_version:row.lock_version});
+    await lookup('cadastre_delete',{mine_id:2,id:otherMineMonth.id,lock_version:1});
+    await image('reader',{mine_id,id:zero.id},404);
+    assert.equal((await lookup('cadastre_list')).data.items.length,0);
+    console.log('Monthly cadastre: zero, optional amounts, duplicate period, secured images, upload validation, storage outage, replacement rollback, concurrent create and audit passed.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

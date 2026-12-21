@@ -27,15 +27,34 @@
         }) : null;
     if (!assessments) panels.filter('[data-ry-panel="assessment"]').find('.ry-assessment-status')
         .text('فایل محاسبه‌نامه‌ها بارگذاری نشده است. پنل را به‌روز کنید.').prop('hidden', false);
+    const cadastre = window.EmcoreRoyaltyCadastre
+        ? window.EmcoreRoyaltyCadastre.create({
+            panel: panels.filter('[data-ry-panel="cadastre"]'), endpoint,
+            api, permissions: () => permissions, mineId: () => selected && selected.mine_id,
+            today: () => today, setPickerDisabled: value => picker.setDisabled(value),
+            button
+        }) : null;
+    if (!cadastre) panels.filter('[data-ry-panel="cadastre"]').find('.ry-cadastre-status')
+        .text('فایل ثبت اعلام‌های کاداستر بارگذاری نشده است. پنل را به‌روز کنید.').prop('hidden', false);
 
-    function api(action, payload = {}) {
-        return $.ajax({
+    function api(action, payload = {}, file = null) {
+        const data = Object.assign({}, payload, {action});
+        const options = {
             url: endpoint,
             method: 'POST',
             dataType: 'json',
             headers: token ? {'X-CSRF-Token': token} : {},
-            data: Object.assign({}, payload, {action})
-        });
+            data
+        };
+        if (file) {
+            const form = new FormData();
+            Object.keys(data).forEach(key => form.append(key, data[key]));
+            form.append('file', file);
+            options.data = form;
+            options.processData = false;
+            options.contentType = false;
+        }
+        return $.ajax(options);
     }
 
     function normalize(value) {
@@ -69,6 +88,7 @@
         panels.each(function () { this.hidden = this.dataset.ryPanel !== key; });
         if (changed && key === 'payment') loadPayments();
         if (changed && key === 'assessment' && assessments) assessments.load();
+        if (changed && key === 'cadastre' && cadastre) cadastre.load();
         return true;
     }
 
@@ -183,6 +203,7 @@
 
     function leaveActiveTab() {
         if (activeTab === 'assessment' && assessments) return assessments.leave();
+        if (activeTab === 'cadastre' && cadastre) return cadastre.leave();
         if (activeTab === 'payment') return leavePayment();
         return true;
     }
@@ -331,7 +352,8 @@
     paymentPanel.find('.ry-payment-refresh').on('click', loadPayments);
     paymentPanel.find('.ry-payment-add').on('click', function () { openPaymentEditor(null, this); });
     window.addEventListener('beforeunload', event => {
-        if (paymentSaving || paymentDirty() || (assessments && assessments.hasUnsavedChanges())) {
+        if (paymentSaving || paymentDirty() || (assessments && assessments.hasUnsavedChanges()) ||
+            (cadastre && cadastre.hasUnsavedChanges())) {
             event.preventDefault();
             event.returnValue = '';
         }

@@ -3,6 +3,7 @@
 require_once __DIR__ . '/_module_permissions.php';
 require_once __DIR__ . '/_royalty_payments.php';
 require_once __DIR__ . '/_royalty_assessments.php';
+require_once __DIR__ . '/_royalty_cadastre.php';
 
 const EMCORE_ROYALTIES_MODULE = 'royalties';
 
@@ -29,8 +30,14 @@ $letterActions = [
 $writeActions = [
     'payment_create' => 'create', 'payment_update' => 'update', 'payment_delete' => 'delete',
     'assessment_create' => 'create', 'assessment_update' => 'update', 'assessment_delete' => 'delete',
+    'cadastre_create' => 'create', 'cadastre_update' => 'update', 'cadastre_delete' => 'delete',
 ];
-$action = emcore_action(array_merge(['lookups', 'get_mine', 'payment_list', 'assessment_list'],
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !$_POST && !$_FILES && !empty($_SERVER['CONTENT_LENGTH'])
+    && stripos($_SERVER['CONTENT_TYPE'] ?? '', 'multipart/form-data') === 0) {
+    throw new EmcoreHttpException(413, 'حجم تصویر بیش از حد مجاز بارگذاری سرور است');
+}
+$action = emcore_action(array_merge(['lookups', 'get_mine', 'payment_list', 'assessment_list',
+    'cadastre_list', 'cadastre_image', 'cadastre_download'],
     array_keys($letterActions), array_keys($writeActions)));
 $actor = emcore_require_permission(EMCORE_ROYALTIES_MODULE, 'read')['USR_UID'];
 $db = emcore_db();
@@ -87,6 +94,17 @@ if (strpos($action, 'assessment_') === 0) {
     }
     $data = emcore_royalty_assessment_write($db, $mineId, $actor, $action);
     emcore_json(['success' => true, 'data' => $data], $action === 'assessment_create' ? 201 : 200);
+}
+if (strpos($action, 'cadastre_') === 0) {
+    emcore_royalty_cadastre_require_schema($db);
+    if ($action === 'cadastre_list') {
+        emcore_json(['success' => true, 'data' => emcore_royalty_cadastre_list($db, $mineId)]);
+    }
+    if ($action === 'cadastre_image' || $action === 'cadastre_download') {
+        emcore_royalty_cadastre_send_image($db, $mineId, emcore_positive_id('id'), $action === 'cadastre_download');
+    }
+    $data = emcore_royalty_cadastre_write($db, $mineId, $actor, $action);
+    emcore_json(['success' => true, 'data' => $data], $action === 'cadastre_create' ? 201 : 200);
 }
 emcore_royalty_payments_require_schema($db);
 if ($action === 'payment_list') {

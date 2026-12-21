@@ -18,7 +18,7 @@ if ($path === '/fixture-jquery.js') {
     readfile(getenv('EMCORE_FIXTURE_JQUERY'));
     exit;
 }
-if (preg_match('~^/emcore_assets/((?:emcore-ui|royalties|royalties-assessments|correspondence-browser)\.(?:js|css)|fonts/Vazirmatn-(?:Regular|Medium|SemiBold|Bold)\.ttf)$~', $path)) {
+if (preg_match('~^/emcore_assets/((?:emcore-ui|royalties|royalties-assessments|royalties-cadastre|correspondence-browser)\.(?:js|css)|fonts/Vazirmatn-(?:Regular|Medium|SemiBold|Bold)\.ttf)$~', $path)) {
     $types = ['js' => 'application/javascript', 'css' => 'text/css', 'ttf' => 'font/ttf'];
     header('Content-Type: ' . $types[pathinfo($path, PATHINFO_EXTENSION)]);
     readfile($repo . $path);
@@ -43,14 +43,25 @@ if ($path === '/fixture/state') {
         exit;
     }
     require $repo . '/emcore_api/_bootstrap.php';
-    foreach (['fail_letters', 'revoke_letter', 'fail_audit'] as $flag) {
+    foreach (['fail_letters', 'revoke_letter', 'fail_audit', 'fail_storage'] as $flag) {
         if (isset($_POST[$flag])) {
             emcore_db()->prepare("UPDATE fixture_flags SET $flag=? WHERE id=1")->execute([(int)$_POST[$flag]]);
         }
     }
     $audit = emcore_db()->query("SELECT action, entity_type, entity_id, before_data, after_data FROM emcore_audit_log
         WHERE module_key='royalties' ORDER BY id")->fetchAll();
-    emcore_json(['audit' => $audit]);
+    $files = 0;
+    $root = getenv('EMCORE_MINE_HISTORY_STORAGE_ROOT');
+    if ($root && is_dir($root)) {
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS)) as $file) {
+            if ($file->isFile()) $files++;
+        }
+    }
+    emcore_json(['audit' => $audit, 'file_count' => $files]);
 }
 putenv('EMCORE_CONTRACTS_AUTOMATION_ADAPTER=' . __DIR__ . '/automation.php');
+require_once $repo . '/emcore_api/_bootstrap.php';
+if (emcore_db()->query('SELECT fail_storage FROM fixture_flags WHERE id=1')->fetchColumn()) {
+    putenv('EMCORE_MINE_HISTORY_STORAGE_ROOT='); // Simulate unavailable private storage for this request.
+}
 require $repo . $path;

@@ -43,11 +43,12 @@ $db->exec("INSERT INTO emcore_user_permissions (usr_uid,module_key,can_create,ca
 $db->exec($migration);
 foreach (['002_emcore_audit_log.sql', '019_emcore_mine_history.sql', '032_emcore_mine_permits.sql',
     '037_emcore_royalty_payment_letters.sql', '037_emcore_royalty_payment_letters.sql',
-    '038_emcore_royalty_assessments.sql', '038_emcore_royalty_assessments.sql'] as $file) {
+    '038_emcore_royalty_assessments.sql', '038_emcore_royalty_assessments.sql',
+    '039_emcore_royalty_cadastre_snapshots.sql', '039_emcore_royalty_cadastre_snapshots.sql'] as $file) {
     $db->exec(file_get_contents($repo . '/database/migrations/' . $file));
 }
 $db->exec("CREATE TABLE fixture_flags (id INT PRIMARY KEY, fail_letters TINYINT DEFAULT 0,
-    revoke_letter TINYINT DEFAULT 0, fail_audit TINYINT DEFAULT 0);
+    revoke_letter TINYINT DEFAULT 0, fail_audit TINYINT DEFAULT 0, fail_storage TINYINT DEFAULT 0);
     INSERT INTO fixture_flags (id) VALUES (1);
     CREATE TRIGGER fixture_royalties_audit BEFORE INSERT ON emcore_audit_log FOR EACH ROW
     BEGIN IF NEW.module_key='royalties' AND (SELECT fail_audit FROM fixture_flags WHERE id=1)=1
