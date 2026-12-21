@@ -106,6 +106,16 @@ if ($action === 'delete') {
         if ($permits->fetch()) {
             throw new EmcoreHttpException(409, 'این معدن دارای مجوز ثبت‌شده است و قابل حذف نیست');
         }
+        // The royalties module may be installed independently.
+        $royaltyPaymentsReady = $db->query("SELECT 1 FROM information_schema.TABLES
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='emcore_royalty_payment_letters'")->fetchColumn();
+        if ($royaltyPaymentsReady) {
+            $payments = $db->prepare('SELECT id FROM emcore_royalty_payment_letters WHERE mine_id = :id LIMIT 1');
+            $payments->execute([':id' => $id]);
+            if ($payments->fetch()) {
+                throw new EmcoreHttpException(409, 'این معدن دارای مکاتبات پرداخت حقوق دولتی است و قابل حذف نیست');
+            }
+        }
         $activeManager = $db->prepare(
             'SELECT id FROM emcore_mine_technical_managers WHERE mine_id = :id AND deleted_at IS NULL LIMIT 1'
         );

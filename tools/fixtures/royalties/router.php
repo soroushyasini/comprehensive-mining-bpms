@@ -18,13 +18,13 @@ if ($path === '/fixture-jquery.js') {
     readfile(getenv('EMCORE_FIXTURE_JQUERY'));
     exit;
 }
-if (preg_match('~^/emcore_assets/((?:emcore-ui|royalties)\.(?:js|css)|fonts/Vazirmatn-(?:Regular|Medium|SemiBold|Bold)\.ttf)$~', $path)) {
+if (preg_match('~^/emcore_assets/((?:emcore-ui|royalties|correspondence-browser)\.(?:js|css)|fonts/Vazirmatn-(?:Regular|Medium|SemiBold|Bold)\.ttf)$~', $path)) {
     $types = ['js' => 'application/javascript', 'css' => 'text/css', 'ttf' => 'font/ttf'];
     header('Content-Type: ' . $types[pathinfo($path, PATHINFO_EXTENSION)]);
     readfile($repo . $path);
     exit;
 }
-if ($path !== '/emcore_api/emcore_royalties.php') {
+if (!in_array($path, ['/emcore_api/emcore_royalties.php', '/emcore_api/emcore_mines.php', '/fixture/state'], true)) {
     http_response_code(404);
     exit;
 }
@@ -37,4 +37,20 @@ if ($index === false) {
 } else {
     $_SESSION['USER_LOGGED'] = str_repeat((string)($index + 1), 32);
 }
+if ($path === '/fixture/state') {
+    if ($actor !== 'editor') {
+        http_response_code(403);
+        exit;
+    }
+    require $repo . '/emcore_api/_bootstrap.php';
+    foreach (['fail_letters', 'revoke_letter', 'fail_audit'] as $flag) {
+        if (isset($_POST[$flag])) {
+            emcore_db()->prepare("UPDATE fixture_flags SET $flag=? WHERE id=1")->execute([(int)$_POST[$flag]]);
+        }
+    }
+    $audit = emcore_db()->query("SELECT action, entity_id, before_data, after_data FROM emcore_audit_log
+        WHERE module_key='royalties' ORDER BY id")->fetchAll();
+    emcore_json(['audit' => $audit]);
+}
+putenv('EMCORE_CONTRACTS_AUTOMATION_ADAPTER=' . __DIR__ . '/automation.php');
 require $repo . $path;

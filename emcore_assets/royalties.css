@@ -58,6 +58,28 @@
 }
 .emcore-royalties .ry-tab-panel { padding-top: 16px; }
 .emcore-royalties .ry-tab-panel p { color: #626264; }
+.emcore-royalties .ry-payment-head, .emcore-royalties .ry-payment-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.emcore-royalties .ry-payment-list { display: grid; gap: 10px; margin-top: 12px; }
+.emcore-royalties .ry-payment-row {
+  border: 1px solid var(--ec-line);
+  border-radius: 8px;
+  padding: 14px;
+  min-width: 0;
+}
+.emcore-royalties .ry-payment-letter { flex: 1 1 220px; overflow-wrap: anywhere; min-width: 0; }
+.emcore-royalties .ry-payment-letter strong { display: block; }
+.emcore-royalties .ry-payment-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+.emcore-royalties .ry-payment-editor { display: grid; gap: 12px; margin-top: 14px; }
+.emcore-royalties .ry-payment-editor .ec-letter-workspace { min-width: 0; }
+.emcore-royalties .ry-payment-editor .ec-letter-selection { overflow-wrap: anywhere; }
+.emcore-royalties .ry-payment-editor .ec-message.error,
+.emcore-royalties .ry-payment-status.error { color: var(--ec-danger); }
 @media (max-width: 600px) {
   .emcore-royalties .ry-masthead { padding: 14px; }
   .emcore-royalties .ry-masthead h1 { font-size: 20px; }

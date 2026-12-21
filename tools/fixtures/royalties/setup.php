@@ -16,8 +16,10 @@ $db->exec("CREATE TABLE USERS (
     USR_FIRSTNAME VARCHAR(100), USR_LASTNAME VARCHAR(100),
     USR_ROLE VARCHAR(32), USR_STATUS VARCHAR(16)
 ) ENGINE=InnoDB;
-CREATE TABLE emcore_companies (id INT UNSIGNED PRIMARY KEY) ENGINE=InnoDB;
-CREATE TABLE emcore_persons (id INT UNSIGNED PRIMARY KEY) ENGINE=InnoDB;");
+CREATE TABLE emcore_companies (id INT UNSIGNED PRIMARY KEY, name_fa VARCHAR(100), deleted_at DATETIME NULL) ENGINE=InnoDB;
+CREATE TABLE emcore_persons (id INT UNSIGNED PRIMARY KEY, first_name VARCHAR(100), last_name VARCHAR(100), deleted_at DATETIME NULL) ENGINE=InnoDB;
+CREATE TABLE emcore_mine_technical_managers (id INT PRIMARY KEY, mine_id INT UNSIGNED, deleted_at DATETIME NULL);
+CREATE TABLE emcore_boreholes (id INT PRIMARY KEY, mine_id INT UNSIGNED, deleted_at DATETIME NULL);");
 preg_match('/CREATE TABLE emcore_mines \([\s\S]+?;/u', file_get_contents($repo . '/EMCORE_dev_reference_addendum.md'), $match);
 $db->exec($match[0]);
 foreach (['editor', 'reader', 'mines_only', 'write_only', 'inactive'] as $index => $name) {
@@ -39,6 +41,16 @@ $db->exec("INSERT INTO emcore_user_permissions (usr_uid,module_key,can_create,ca
 ('44444444444444444444444444444444','royalties',1,0,1,1),
 ('55555555555555555555555555555555','royalties',1,1,1,1)");
 $db->exec($migration);
+foreach (['002_emcore_audit_log.sql', '019_emcore_mine_history.sql', '032_emcore_mine_permits.sql',
+    '037_emcore_royalty_payment_letters.sql', '037_emcore_royalty_payment_letters.sql'] as $file) {
+    $db->exec(file_get_contents($repo . '/database/migrations/' . $file));
+}
+$db->exec("CREATE TABLE fixture_flags (id INT PRIMARY KEY, fail_letters TINYINT DEFAULT 0,
+    revoke_letter TINYINT DEFAULT 0, fail_audit TINYINT DEFAULT 0);
+    INSERT INTO fixture_flags (id) VALUES (1);
+    CREATE TRIGGER fixture_royalties_audit BEFORE INSERT ON emcore_audit_log FOR EACH ROW
+    BEGIN IF NEW.module_key='royalties' AND (SELECT fail_audit FROM fixture_flags WHERE id=1)=1
+    THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Fixture audit failure'; END IF; END");
 $db->exec("INSERT INTO emcore_mines (id,mine_name,alias_name,cadastre_code,relationship_type,deleted_at) VALUES
 (1,'زبرکوه','آهن شرق','0211302','owned',NULL),
 (2,'زبرکوه','معدن دیگر','211303','contractor',NULL),

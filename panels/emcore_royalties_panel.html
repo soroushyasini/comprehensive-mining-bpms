@@ -1,5 +1,6 @@
 <link rel="stylesheet" href="/emcore_assets/emcore-ui.css">
-<link rel="stylesheet" href="/emcore_assets/royalties.css?v=1.0">
+<link rel="stylesheet" href="/emcore_assets/correspondence-browser.css?v=1">
+<link rel="stylesheet" href="/emcore_assets/royalties.css?v=2.0">
 <section class="emcore-ui emcore-royalties" data-emcore-royalties dir="rtl" lang="fa" aria-label="حقوق دولتی">
   <header class="ry-masthead">
     <div><h1>حقوق دولتی معادن</h1><p>پروندهٔ سالانه و ماهانهٔ معدن</p></div>
@@ -30,10 +31,22 @@
         </div>
         <section class="ry-tab-panel" role="tabpanel" data-ry-panel="assessment"><h3>محاسبه‌نامه قطعی</h3><p>ثبت و مشاهدهٔ محاسبه‌نامه‌ها در فاز سوم فعال می‌شود.</p></section>
         <section class="ry-tab-panel" role="tabpanel" data-ry-panel="cadastre" hidden><h3>اعلام کاداستر</h3><p>ثبت و مشاهدهٔ اعلام‌های ماهانه در فاز چهارم فعال می‌شود.</p></section>
-        <section class="ry-tab-panel" role="tabpanel" data-ry-panel="payment" hidden><h3>پرداخت</h3><p>ثبت و مشاهدهٔ مکاتبات پرداخت در فاز دوم فعال می‌شود.</p></section>
+        <section class="ry-tab-panel" role="tabpanel" data-ry-panel="payment" hidden>
+          <div class="ry-payment-head">
+            <h3>مکاتبات پرداخت</h3>
+            <div class="ec-actions ry-payment-actions">
+              <button type="button" class="ec-btn ry-payment-refresh">به‌روزرسانی</button>
+              <button type="button" class="ec-btn ec-primary ry-payment-add" hidden>ثبت مکاتبه پرداخت</button>
+            </div>
+          </div>
+          <p class="ec-message ry-payment-status" role="status" aria-live="polite" hidden></p>
+          <div class="ry-payment-list" aria-live="polite"></div>
+          <div class="ry-payment-editor" hidden></div>
+        </section>
       </div>
     </div>
   </div>
 </section>
 <script src="/emcore_assets/emcore-ui.js"></script>
-<script src="/emcore_assets/royalties.js?v=1.0"></script>
+<script src="/emcore_assets/correspondence-browser.js?v=1"></script>
+<script src="/emcore_assets/royalties.js?v=2.0"></script>
