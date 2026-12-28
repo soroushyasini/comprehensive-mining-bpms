@@ -1,5 +1,11 @@
 # EMCORE security and feature roadmap
 
+## Current review — 2026-12-28
+
+See the [current architecture and codebase audit](PROJECT_ONBOARDING.md#current-audit) for the updated portfolio, architecture, findings and verification limits. The earlier dated phases below are historical planning records; the current code, migrations and module-specific runbooks govern implementation and installation.
+
+Current development includes contract archive/correspondence, bidirectional contract–tender links (035), the shared correspondence browser, and mining royalties (036–040). [Royalties phases 1–4](ROYALTIES_MASTER_FA.md) are implemented with reported isolated verification; integrated acceptance and release remain pending. The [procurement workflow](PROCUREMENT_WORKFLOW.md) now runs inside the EMCORE panel/API, superseding the native workflow. Priority maintenance topics are consistent access-control semantics, credential-remediation confirmation, sensitive archive access review, shared components and repeatable release acceptance. See the audit for evidence and scope.
+
 ## Business cards addition — 2026-10-06
 
 Implemented a shared `business_cards` archive with independent CRUD grants,
