@@ -99,7 +99,8 @@ function bale_service($action,$bot)
         return ['bot'=>$bot];
     }
     if ($action==='claim') {
-        $row = bale_query("SELECT l.version_id,l.chat_id FROM emcore_bale_links l JOIN USERS u ON u.USR_UID=l.usr_uid
+        $row = bale_query("SELECT l.version_id,l.chat_id FROM emcore_bale_links l JOIN USERS u
+            ON CONVERT(u.USR_UID USING utf8mb4) COLLATE utf8mb4_unicode_ci=l.usr_uid
             WHERE u.USR_STATUS='ACTIVE' AND l.test_state='pending' ORDER BY verified_at LIMIT 1 FOR UPDATE")->fetch();
         if ($row) bale_query("UPDATE emcore_bale_links SET test_state='unknown',test_at=UTC_TIMESTAMP() WHERE version_id=?",$row['version_id']);
         return ['job'=>$row];
@@ -113,11 +114,22 @@ function bale_service($action,$bot)
 
 $action = emcore_action(['status','start','cancel','disconnect','confirm','receive','health','claim','result']);
 $bot = (string)getenv('EMCORE_BALE_NAME');
+// Optional Windows pilot configuration outside workflow/public_html.
+$pilotFile = dirname(__DIR__, 2) . '/emcore-bale-private/settings.json';
+$pilot = null;
+if ($bot === '' && is_file($pilotFile)) {
+    $pilot = json_decode((string)@file_get_contents($pilotFile), true);
+    bale_check(is_array($pilot) && preg_match('/^[a-f0-9]{64}$/D', $pilot['key'] ?? ''),503);
+    $bot = $pilot['bot'] ?? '';
+}
 bale_check(preg_match('/^[A-Za-z0-9_]{3,64}$/D',$bot),503);
 $service = in_array($action,['receive','health','claim','result'],true);
 if ($service) {
     bale_check(in_array($_SERVER['HTTPS'] ?? '', ['on','1'],true),403);
-    $key = (string)getenv('EMCORE_BALE_SERVICE_KEY');
+    if ($pilot !== null) {
+        bale_check(($_SERVER['REMOTE_ADDR'] ?? '') === ($pilot['host'] ?? null),403);
+    }
+    $key = $pilot['key'] ?? (string)getenv('EMCORE_BALE_SERVICE_KEY');
     bale_check(strlen($key)>=32 && hash_equals($key,$_SERVER['HTTP_X_EMCORE_SERVICE']??''),403);
 } else {
     emcore_current_user();

@@ -1,0 +1,11 @@
+services:
+  bale:
+    network_mode: host
+    command: ["python", "-uB", "wait_api.py"]
+    volumes:
+      - ./wait_api.py:/app/wait_api.py:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
