@@ -16,6 +16,19 @@ const pdf=Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF');
   await page.goto(origin+'/panel');await expect(btn('ثبت قرارداد')).toBeVisible();
   await expect(page.locator('.ct-nav>button')).toHaveCount(2);
   await page.evaluate(()=>{const form=document.createElement('form'),panel=document.querySelector('[data-emcore-contracts]');panel.before(form);form.append(panel);window.hostSubmissions=0;form.addEventListener('submit',e=>{window.hostSubmissions++;e.preventDefault();});});
+  // The grouped-row spacing assertion later requires a subsequent top-level row.
+  // Seed an older independent contract through the actual UI, with a distinct search key.
+  const spacingNumber='SPACING-'+randomBytes(5).toString('hex');
+  await btn('ثبت قرارداد').click();
+  await modal.locator('[name=title]').fill('قرارداد مستقل آزمون فاصله '+spacingNumber);
+  await modal.locator('[name=own_company_id]').selectOption('1');
+  await modal.locator('[name=official_number]').fill(spacingNumber);
+  await modal.locator('[name=contract_type]').fill('خدمات');
+  await modal.locator('[name=counterparty_name]').fill('طرف مستقل نمونه');
+  await modal.getByRole('button',{name:'ذخیره',exact:true}).click();
+  await expect(page.getByRole('tab',{name:'مدارک ۰',exact:true})).toBeVisible();
+  await btn('بازگشت به قراردادها').click();
+  await expect(page.locator('.ct-contract-row').filter({hasText:spacingNumber})).toBeVisible();
   await btn('ثبت قرارداد').click();await modal.locator('[name=title]').fill('پروندهٔ آزمایش '+number+' <img src=x onerror=alert(1)>');
   const ownCompany=modal.locator('select[name="own_company_id"]');
   await expect(ownCompany).toHaveValue('');
@@ -362,6 +375,7 @@ const pdf=Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF');
   await folder.press('Enter');
   const nested=motherGroup.getByRole('group',{name:/^قراردادهای جانبی/});
   await expect(nested.getByRole('button',{name:sideTitle,exact:true})).toBeVisible();
+  await expect(motherGroup.locator('xpath=following-sibling::*[1]')).toBeVisible();
   for(const width of [1365,320]){
    await page.setViewportSize({width,height:840});
    const gap=await nested.evaluate(el=>el.parentElement.nextElementSibling.getBoundingClientRect().top-el.getBoundingClientRect().bottom);

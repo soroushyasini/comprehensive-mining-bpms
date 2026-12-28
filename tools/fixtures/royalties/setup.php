@@ -22,7 +22,7 @@ CREATE TABLE emcore_mine_technical_managers (id INT PRIMARY KEY, mine_id INT UNS
 CREATE TABLE emcore_boreholes (id INT PRIMARY KEY, mine_id INT UNSIGNED, deleted_at DATETIME NULL);");
 preg_match('/CREATE TABLE emcore_mines \([\s\S]+?;/u', file_get_contents($repo . '/EMCORE_dev_reference_addendum.md'), $match);
 $db->exec($match[0]);
-foreach (['editor', 'reader', 'mines_only', 'write_only', 'inactive'] as $index => $name) {
+foreach (['editor', 'reader', 'mines_only', 'write_only', 'inactive', 'creator', 'updater', 'deleter'] as $index => $name) {
     $db->prepare('INSERT INTO USERS VALUES (?, ?, ?, ?, ?, ?)')->execute([
         str_repeat((string)($index + 1), 32), $name, $name, 'fixture', 'OPERATOR',
         $name === 'inactive' ? 'INACTIVE' : 'ACTIVE',
@@ -39,7 +39,10 @@ $db->exec("INSERT INTO emcore_user_permissions (usr_uid,module_key,can_create,ca
 ('22222222222222222222222222222222','royalties',0,1,0,0),
 ('33333333333333333333333333333333','mines',1,1,1,1),
 ('44444444444444444444444444444444','royalties',1,0,1,1),
-('55555555555555555555555555555555','royalties',1,1,1,1)");
+('55555555555555555555555555555555','royalties',1,1,1,1),
+('66666666666666666666666666666666','royalties',1,1,0,0),
+('77777777777777777777777777777777','royalties',0,1,1,0),
+('88888888888888888888888888888888','royalties',0,1,0,1)");
 $db->exec($migration);
 foreach (['002_emcore_audit_log.sql', '019_emcore_mine_history.sql', '032_emcore_mine_permits.sql',
     '037_emcore_royalty_payment_letters.sql', '037_emcore_royalty_payment_letters.sql',

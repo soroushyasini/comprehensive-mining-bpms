@@ -29,7 +29,7 @@ if (!in_array($path, ['/emcore_api/emcore_royalties.php', '/emcore_api/emcore_mi
     exit;
 }
 session_start();
-$actors = ['editor', 'reader', 'mines_only', 'write_only', 'inactive'];
+$actors = ['editor', 'reader', 'mines_only', 'write_only', 'inactive', 'creator', 'updater', 'deleter'];
 $actor = $_SERVER['HTTP_X_ROYALTIES_FIXTURE_ACTOR'] ?? 'editor';
 $index = array_search($actor, $actors, true);
 if ($index === false) {
