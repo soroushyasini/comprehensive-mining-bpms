@@ -7,9 +7,11 @@ ProcessMaker provides authentication, sessions, Dynaforms, and routed workflows.
 ## Start here
 
 - [Contract management and archive import](docs/CONTRACTS_MODULE.md) — contracts, document versions, follow-up, deadlines, archive reconciliation, and deployment.
+- [Mining royalties (حقوق دولتی)](docs/ROYALTIES_MASTER_FA.md) — annual assessments, monthly cadastre snapshots and payment correspondence; integrated acceptance and release remain open.
+- [Reusable correspondence browser](docs/CORRESPONDENCE_BROWSER.md) — shared multi-field letter selection with current-user permissions.
 - [Mine follow-up history](docs/MINE_HISTORY_MODULE.md) — per-mine categorized records, shared category management, Jalali dates, private attachments, permissions, migration, and deployment.
 - [Module and management-capability guide](docs/MODULES_AND_MANAGEMENT_CAPABILITIES.md) — business purpose, database ownership, stored data, management insights, alarms, and visualization maturity for every module.
-- [Project architecture and onboarding guide](docs/PROJECT_ONBOARDING.md) — business objectives, data model, module workflows, package inventory, setup, maintenance, and related-project history, with source references pinned to the reviewed commits.
+- [Project architecture, current codebase audit and onboarding guide](docs/PROJECT_ONBOARDING.md#current-audit) — current architecture, module map, development conventions, maintenance priorities and verification boundaries; includes the historical source-pinned onboarding guide.
 - [Developer and module authoring guide](docs/DEVELOPER_GUIDE.md) — canonical architecture, security, API/panel contracts, and end-to-end module instructions.
 - [Roadmap](docs/ROADMAP.md) — current implementation status and planned phases.
 - [Drilling deployment runbook](docs/DRILLING_DEPLOYMENT.md) — migrations, legacy import, ProcessMaker panel installation, acceptance, and rollback.
@@ -25,7 +27,7 @@ ProcessMaker provides authentication, sessions, Dynaforms, and routed workflows.
 - [Meeting minutes deployment](docs/MEETING_MINUTES_DEPLOYMENT.md) — additive migration, private storage, isolated integration tests, installation, and rollback.
 - [Business cards module](docs/BUSINESS_CARDS_MODULE.md) and [deployment](docs/BUSINESS_CARDS_DEPLOYMENT.md) — shared contact archive, lossless 443-record seed, one current image per card, and an authorized image popup.
 - [Prepared business-card import](docs/BUSINESS_CARDS_PREPARED_IMPORT.md) — a direct SQL import, consolidated review table, and one portable private folder with 304 original images.
-- [Reusable UI components and migration](docs/EMCORE_UI_COMPONENTS_MIGRATION.md) — scoped brand tokens, Jalali datepicker, participant picker, modal, and upload queue; current panels are unchanged.
+- [Reusable UI components and migration](docs/EMCORE_UI_COMPONENTS_MIGRATION.md) — scoped brand tokens, Jalali datepicker, participant picker, modal, and upload queue; adoption is incremental.
 - [Database/domain reference](db_schema.md) — core business tables and module specifications.
 - [Mines and expiry addendum](EMCORE_dev_reference_addendum.md) — mine-specific tables and expiry behavior.
 - [Panel deployment guide](panels/README.md) — ProcessMaker WebControl files and endpoint mapping.
@@ -41,9 +43,13 @@ ProcessMaker provides authentication, sessions, Dynaforms, and routed workflows.
 - Secured company, person, mine, and mine-technical-manager modules
 - Mine relationship scopes (owned, contractor, personnel-related) and auditable soft-merge lineage
 - Daily drilling operations with boreholes, movable rigs, crew, checklist, lossless legacy staging, and secured reports
+- Mine permit images and categorized follow-up history linked to existing correspondence
+- Contract archive with main/related contracts, statements, document versions, reminders, correspondence and bidirectional contract–tender links
+- Mine-based royalties register with annual assessments, monthly cadastre snapshots and payment correspondence; phases 1–4 implemented, integrated acceptance pending
 - Arrival-only visitor logging with active-user/manual hosts, live checkout, filtering, and audited corrections
 - PI-led export/import cases for EMIDCO and EMIDCO METAL, with atomic numbering, six Word templates, document versions, private attachments, and logged downloads
 - Tender and auction tracking with live deadline alerts, optimistic edits, private attachments, and traceable migration from the legacy DynaForm/XCRUD register
+- Panel-based procurement decisions, follow-up stages and notifications; no native procurement process installation required
 - Read-only tender and auction analytics with shared filters, live deadline health, monthly trends, category drill-down, and explicit migration-quality indicators
 - Company/year numbered meeting-minutes archive with historical-number entry, USERS/external participant snapshots, private versioned scans, optional attachments, and reusable corporate UI components
 - Shared business-card archive with separate commercial/address countries, repeated contacts and locations, idempotent source import, one current private image, and an accessible in-page preview
