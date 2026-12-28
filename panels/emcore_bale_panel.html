@@ -1,0 +1,84 @@
+<section id="emcore-bale" dir="rtl" lang="fa">
+<style>
+#emcore-bale{max-width:560px;margin:24px auto;background:#fff;border:1px solid #d5e5de;border-radius:16px;padding:24px;color:#183a30;font:16px/1.9 Vazirmatn,Tahoma,sans-serif}
+#emcore-bale h2{font-size:22px;margin:0}
+#emcore-bale button,#emcore-bale a{display:inline-block;padding:8px 16px;background:#075844;color:white;border:0;border-radius:8px;margin:6px 0 6px 6px;font:inherit;cursor:pointer}
+#emcore-bale [hidden]{display:none}
+#emcore-bale canvas{display:block;max-width:100%;margin:auto}
+#emcore-bale [role=alert]{color:#a22626}
+#emcore-bale button:disabled{opacity:.55}
+#emcore-bale [data-act=disconnect],#emcore-bale [data-act=cancel]{background:#535e5a}
+</style>
+<h2>اتصال به بله</h2>
+<p role="status">در حال دریافت وضعیت…</p>
+<div class="pair" hidden>
+<p class="hint"></p>
+<div class="qr"></div>
+<a hidden target="_blank" rel="noopener noreferrer">باز کردن بازو در بله</a>
+<button type="button" data-act="confirm" hidden>تأیید نهایی این حساب</button>
+<button type="button" data-act="cancel">لغو درخواست</button>
+</div>
+<button type="button" data-act="start" hidden>اتصال حساب</button>
+<button type="button" data-act="disconnect" hidden>قطع اتصال</button>
+<button type="button" data-act="status">تازه‌سازی</button>
+<div role="alert"></div>
+<script src="/emcore_assets/notifications/qrcode.js"></script>
+<script>
+(function(){
+    const root=document.getElementById('emcore-bale');
+    if(!root || root.dataset.ready) return;
+    root.dataset.ready='1';
+    const find=s=>root.querySelector(s), btn=a=>find('[data-act="'+a+'"]');
+    let state={}, busy=false, timer;
+    function label(row){return row.display_name+' (شناسه '+row.bale_id+')';}
+    function draw(data){
+        const {link,pair}=data, a=find('a'), qr=find('.qr');
+        const status={pending:'پیام آزمایشی در صف است.',unknown:'نتیجه ارسال هنوز مشخص نیست.',sent:'بله ارسال پیام آزمایشی را تأیید کرد.',failed:'ارسال پیام ناموفق بود.'};
+        find('[role=status]').textContent=link?'متصل به '+label(link)+' · '+status[link.test_state]:'حسابی متصل نیست.';
+        btn('disconnect').hidden=!link;
+        btn('start').textContent=link?'تعویض حساب':'اتصال حساب';
+        btn('start').hidden=!!pair;
+        find('.pair').hidden=!pair;
+        btn('confirm').hidden=!pair.accepted_at;
+        if(!pair || pair.bale_id || !state.pair || pair.ticket!==state.pair.ticket){
+            a.hidden=true; a.removeAttribute('href'); qr.replaceChildren();
+        }
+        if(pair){
+            find('.hint').textContent=(pair.accepted_at?'فقط اگر این حساب متعلق به شماست تأیید کنید. '+label(pair):
+                pair.bale_id?'در بله درخواست اتصال را تأیید کنید.':
+                data.url || !a.hidden?'کد را اسکن کنید یا لینک را باز کنید. لینک را در اختیار دیگران نگذارید.':'برای دریافت لینک تازه درخواست قبلی را لغو کنید.')+' · '+pair.seconds_left+' ثانیه باقی مانده';
+        }
+        if(data.url){
+            a.href=data.url; a.hidden=false;
+            if(window.qrcode){
+                const code=window.qrcode(0,'M'), c=document.createElement('canvas');
+                code.addData(data.url); code.make();
+                const n=code.getModuleCount(); c.width=c.height=(n+8)*5;
+                const ctx=c.getContext('2d');
+                ctx.fillStyle='white'; ctx.fillRect(0,0,c.width,c.height); ctx.fillStyle='black';
+                for(let y=0;y<n;y++) for(let x=0;x<n;x++) if(code.isDark(y,x)) ctx.fillRect((x+4)*5,(y+4)*5,5,5);
+                qr.append(c);
+            }
+        }
+        state=data;
+        if(pair || link && ['pending','unknown'].includes(link.test_state)) timer=setTimeout(()=>run('status'),3000);
+    }
+    async function run(action){
+        if(busy || !root.isConnected) return;
+        if(action==='disconnect' && !confirm('اتصال به بله قطع شود؟')) return;
+        busy=true; clearTimeout(timer);
+        root.querySelectorAll('button').forEach(b=>b.disabled=true);
+        const err=find('[role=alert]'); err.textContent='';
+        try{
+            const body=new URLSearchParams({action,csrf_token:state.csrf_token||'',ticket:state.pair?.ticket||'',version_id:state.link?.version_id||''});
+            const res=await fetch('/emcore_api/emcore_bale.php',{method:'POST',body,credentials:'same-origin'});
+            const result=await res.json();
+            if(result.success) draw(result.data); else err.textContent=result.error;
+        }catch(e){err.textContent='ارتباط برقرار نشد. وضعیت را تازه‌سازی کنید.';}
+        finally{busy=false;root.querySelectorAll('button').forEach(b=>b.disabled=false);}
+    }
+    root.querySelectorAll('button').forEach(b=>b.onclick=()=>run(b.dataset.act));
+    run('status');
+})();
+</script>
+</section>

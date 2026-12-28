@@ -1,0 +1,41 @@
+import unittest
+from unittest.mock import patch
+import worker
+
+
+class BotTests(unittest.TestCase):
+    @patch("worker.bale")
+    @patch("worker.bridge")
+    def test_roundtrip(self, api, bale):
+        msg = {"chat": {"type": "private", "id": 123}, "from": {"id": 99},
+               "text": "/start " + "a"*48}
+        api.return_value = {"state": "challenge", "ticket": "c"*32}
+        worker.handle({"update_id": 1, "message": msg})
+        action = bale.call_args.kwargs["reply_markup"]["inline_keyboard"][0][0]["callback_data"]
+        self.assertEqual(action, "yes:"+"c"*32)
+        api.return_value = {"state": "accepted"}
+        worker.handle({"update_id": 2, "callback_query": {"id": "test", "message": msg,
+                       "from": {"id": 99}, "data": action}})
+        self.assertEqual(api.call_args.kwargs["bale_id"], 99)
+        self.assertEqual(api.call_args.kwargs["payload"], action)
+        self.assertIn("پنل", bale.call_args.kwargs["text"])
+        api.return_value = {"job": {"chat_id": 123, "version_id": "v"}}
+        worker.deliver()
+        api.assert_called_with("result", version_id="v", state="sent")
+
+    @patch("worker.bridge")
+    def test_no_group_link(self, api):
+        worker.handle({"message": {"chat": {"type": "group"}, "from": {"id": 1},
+                                   "text": "/start " + "a"*48}})
+        api.assert_not_called()
+
+    @patch("worker.bale", side_effect=TimeoutError)
+    @patch("worker.bridge", return_value={"job": {"chat_id": 2, "version_id": "v"}})
+    def test_unknown_delivery(self, api, bale):
+        with self.assertRaises(TimeoutError):
+            worker.deliver()
+        api.assert_called_once_with("claim")
+
+
+if __name__ == "__main__":
+    unittest.main()

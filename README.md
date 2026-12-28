@@ -6,6 +6,8 @@ ProcessMaker provides authentication, sessions, Dynaforms, and routed workflows.
 
 ## Start here
 
+- [EMCORE notifications and Bale enrolment](docs/notifications/README.md) — approved plan, phase 0/1 verification and installation.
+
 - [Contract management and archive import](docs/CONTRACTS_MODULE.md) — contracts, document versions, follow-up, deadlines, archive reconciliation, and deployment.
 - [Mining royalties (حقوق دولتی)](docs/ROYALTIES_MASTER_FA.md) — annual assessments, monthly cadastre snapshots and payment correspondence; integrated acceptance and release remain open.
 - [Reusable correspondence browser](docs/CORRESPONDENCE_BROWSER.md) — shared multi-field letter selection with current-user permissions.

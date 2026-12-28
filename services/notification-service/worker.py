@@ -1,0 +1,134 @@
+"""Private-chat enrolment. One polling worker per dedicated bot."""
+import json
+import logging
+import os
+import re
+import ssl
+import sys
+import time
+import urllib.request
+from urllib.error import HTTPError
+from pathlib import Path
+from urllib.parse import urlencode, urlsplit
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def post(url, body, headers, ca=None):
+    ctx = ssl.create_default_context(cafile=ca)
+    client = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPSHandler(context=ctx))
+    with client.open(urllib.request.Request(url, body, headers), timeout=35) as response:
+        return json.load(response)
+
+
+def bridge(action, **fields):
+    url = os.environ["EMCORE_URL"]
+    if urlsplit(url).scheme != "https":
+        raise ValueError("HTTPS required")
+    result = post(url, urlencode(dict(action=action, **fields)).encode(),
+                  {"X-Emcore-Service": os.environ["EMCORE_BALE_SERVICE_KEY"]},
+                  os.getenv("EMCORE_CA") or None)
+    if not result.get("success"):
+        raise RuntimeError("Internal API rejected request")
+    return result["data"]
+
+
+class Rejected(Exception):
+    """A permanent rejection must not block later updates."""
+
+
+def bale(method, **fields):
+    url = "https://tapi.bale.ai/bot" + os.environ["BALE_TOKEN"] + "/" + method
+    try:
+        result = post(url, json.dumps(fields).encode(), {"Content-Type": "application/json"})
+    except HTTPError as error:
+        if error.code in (400, 403):
+            raise Rejected() from None
+        raise
+    if not result.get("ok"):
+        if result.get("error_code") in (400, 403):
+            raise Rejected()
+        raise RuntimeError("Bale rejected request")
+    return result["result"]
+
+
+def handle(update):
+    cb = update.get("callback_query") or {}
+    msg = cb.get("message") or update.get("message") or {}
+    chat = msg.get("chat", {})
+    user = cb.get("from") or msg.get("from") or {}
+    if chat.get("type") != "private" or not user.get("id") or user.get("is_bot"):
+        return
+    if not cb and not msg.get("text", "").startswith("/start "):
+        if msg.get("text") == "/start":
+            bale("sendMessage", chat_id=chat["id"], text="از پنل اتصال بله در سامانه شرکت، لینک اختصاصی را باز کنید.")
+        return
+    payload = cb.get("data", "") if cb else msg["text"].removeprefix("/start ")
+    if not re.fullmatch(r"(yes|no):[0-9a-f]{32}" if cb else r"[0-9a-f]{48}", payload):
+        return
+    name = " ".join(user.get(k) or "" for k in ("first_name", "last_name")).strip()
+    result = bridge("receive", update_id=update["update_id"], chat_type="private",
+                    bale_id=user["id"], chat_id=chat["id"], payload=payload,
+                    display_name=name[:150] or str(user["id"]))
+    if cb:
+        try:
+            bale("answerCallbackQuery", callback_query_id=cb["id"])
+        except Exception:
+            logging.warning("Callback acknowledgement unavailable")
+    if result["state"] == "challenge":
+        buttons = [{"text": title, "callback_data": key + ":" + result["ticket"]}
+                   for title, key in [("تأیید اتصال", "yes"), ("انصراف", "no")]]
+        bale("sendMessage", chat_id=chat["id"], reply_markup={"inline_keyboard": [buttons]},
+             text="اتصال این حساب به EMCORE را فقط در صورتی تأیید کنید که خودتان درخواست داده‌اید.")
+    else:
+        text = {"accepted": "برای تأیید نهایی به پنل شرکت برگردید.",
+                "cancelled": "درخواست لغو شد."}.get(result["state"], "درخواست معتبر نیست یا قبلاً استفاده شده است.")
+        bale("sendMessage", chat_id=chat["id"], text=text)
+
+
+def deliver():
+    job = bridge("claim")["job"]
+    if job:
+        try:
+            bale("sendMessage", chat_id=job["chat_id"], text="اتصال شما به EMCORE تأیید شد. این پیام آزمایشی است.")
+        except Rejected:
+            bridge("result", version_id=job["version_id"], state="failed")
+        else:
+            bridge("result", version_id=job["version_id"], state="sent")
+
+
+def main():
+    name = bridge("health")["bot"]
+    if bale("getMe")["username"].lower() != name.lower() or bale("getWebhookInfo").get("url"):
+        raise RuntimeError("Check dedicated bot name and webhook")
+    print("API and bot ready", flush=True)
+    if "--check" in sys.argv:
+        return
+    cursor = Path(os.environ.get("STATE_DIR", "/state")) / (name + ".offset")
+    offset = int(cursor.read_text()) if cursor.exists() else 0
+    while True:
+        try:
+            deliver()
+            for item in bale("getUpdates", offset=offset, timeout=5, limit=30):
+                try:
+                    handle(item)
+                except Rejected:
+                    logging.warning("Reply rejected")
+                next_id = item["update_id"] + 1
+                temp = cursor.with_suffix(".tmp")
+                temp.write_text(str(next_id))
+                temp.replace(cursor)
+                offset = next_id
+        except Exception as error:
+            logging.warning("Polling interrupted (%s)", type(error).__name__)
+            time.sleep(8)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        sys.exit("Startup failed: " + type(error).__name__)

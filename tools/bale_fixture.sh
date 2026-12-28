@@ -1,0 +1,25 @@
+#!/bin/sh
+# Run only from a throwaway copy of the explicitly listed fixture files.
+set -eu
+cd "$(dirname "$0")/.."
+name="bale-test-$$"
+cleanup() {
+  docker rm -fv "$name-web" "$name-db" >/dev/null 2>&1 || true
+  docker network rm "$name" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+docker network create --internal "$name" >/dev/null
+docker run -d --name "$name-db" --network "$name" --network-alias db -e MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 -e MARIADB_DATABASE=fixture mariadb:11.4 >/dev/null
+docker run -d --name "$name-web" --network "$name" --entrypoint sleep -e EMCORE_DB_DSN='mysql:host=db;dbname=fixture;charset=utf8mb4' -e EMCORE_DB_USER=root -e EMCORE_BALE_NAME=fixture_bot -e EMCORE_BALE_SERVICE_KEY=fixture-012345678901234567890123456789 wordpress:php8.3-apache 600 >/dev/null
+for f in emcore_api/_bootstrap.php emcore_api/_audit.php emcore_api/emcore_bale.php tools/bale_router.php tools/bale_test.php; do
+  docker cp "$f" "$name-web:/tmp/"
+done
+docker exec "$name-web" sh -ec 'docker-php-ext-install -j2 pdo_mysql >/tmp/install.log 2>&1 || { tail /tmp/install.log; exit 1; }; php -l /tmp/emcore_bale.php'
+docker exec "$name-db" healthcheck.sh --connect --innodb_initialized
+docker exec "$name-db" mariadb fixture -e "CREATE TABLE USERS (USR_UID CHAR(32) PRIMARY KEY, USR_STATUS VARCHAR(10), USR_USERNAME TEXT, USR_FIRSTNAME TEXT, USR_LASTNAME TEXT, USR_ROLE TEXT) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; INSERT INTO USERS (USR_UID,USR_STATUS) VALUES(REPEAT('a',32),'ACTIVE'),(REPEAT('b',32),'ACTIVE'),(REPEAT('c',32),'INACTIVE');"
+for f in database/migrations/001*sql database/migrations/002*sql database/migrations/041*sql; do
+  docker exec -i "$name-db" mariadb fixture < "$f"
+done
+docker exec -d "$name-web" php -S 127.0.0.1:8181 /tmp/bale_router.php
+sleep 1
+docker exec "$name-web" php /tmp/bale_test.php

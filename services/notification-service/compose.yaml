@@ -1,0 +1,13 @@
+services:
+  bale:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - state:/state
+      - ./emidco-ca.pem:/app/ca.pem:ro
+volumes:
+  state: {}
