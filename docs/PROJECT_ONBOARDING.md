@@ -1,6 +1,6 @@
 # EMCORE: architecture, data, and developer onboarding guide
 
-_Comprehensive Mining BPMS and related company tools · Prepared 11 October 2026 · Audience: developers, technical colleagues, ProcessMaker administrators, and project maintainers_
+_Comprehensive Mining BPMS and related company tools · Prepared 11 October 2026; current audit 28 December 2026 · Audience: developers, technical colleagues, ProcessMaker administrators, and project maintainers_
 
 > **Procurement update, 20 October 2026:** the native procurement workflow described in this historical source snapshot has been replaced by in-panel decisions and follow-up. Do not install its process definitions, native panel, triggers or reconciliation scheduler. Use the [current procurement deployment guide](PROCUREMENT_WORKFLOW.md), including migration 017 and the two participant settings. Other snapshot-specific source citations below remain historical.
 
@@ -12,6 +12,8 @@ _Comprehensive Mining BPMS and related company tools · Prepared 11 October 2026
 
 **Contents**
 
+- [Current architecture and codebase audit — 28 December 2026](#current-audit)
+
 1. [Project purpose and repository landscape](#overview)
 2. [Main idea and system architecture](#architecture)
 3. [Data, sources, and model](#data)
@@ -22,6 +24,129 @@ _Comprehensive Mining BPMS and related company tools · Prepared 11 October 2026
 8. [Developer workflow and extension rules](#development)
 9. [Known boundaries, design debt, and next decisions](#boundaries)
 10. [Source map, glossary, and reviewed snapshots](#sources)
+
+<a id="current-audit"></a>
+
+## Current architecture and codebase audit — 28 December 2026
+
+**Reviewed source:** [`dbdf05c`](https://github.com/soroushyasini/comprehensive-mining-bpms/commit/dbdf05c7e46bf77e8a0aae44bd54a022fd5c43a3) (`main`), building on the earlier local read-only review of [`33ad054`](https://github.com/soroushyasini/comprehensive-mining-bpms/commit/33ad054). The remote snapshot is 14 commits ahead of that review. The detailed October onboarding chapters below are retained as a historical reference; this section supersedes their dated module lists, migration counts and procurement configuration.
+
+### What EMCORE is becoming
+
+EMCORE is an internal operational information system for Emidco and its related mining companies. It combines master data, mine operations, document and contract management, business contacts, procurement follow-up and management reporting in a common authenticated environment. It has evolved substantially beyond the initial corporate CRUD prototype. It is not a standalone ERP or a separate identity platform; it extends ProcessMaker 3.8 without requiring a ProcessMaker case for every record or edit.
+
+Architecturally, the code resembles a modular monolith: PHP endpoints and shared helpers, a common MySQL database, and Persian RTL HTML/CSS/JavaScript panels hosted by ProcessMaker. ProcessMaker supplies the identity, session and Dynaforms; the EMCORE API owns operational authorization, validation, state transitions and persistence. A native ProcessMaker workflow can still be appropriate when a real routed human process is required, but the current procurement follow-up is implemented entirely inside its EMCORE panel and API.
+
+```mermaid
+flowchart TD
+    U[Organization user] --> PM[ProcessMaker 3.8: login and Dynaforms]
+    PM --> P[Persian RTL Panel WebControls]
+    UI[Shared UI, calendars, correspondence browser] --> P
+    P -->|Same-origin POST / JSON| A[EMCORE PHP module endpoints]
+    A --> S[Shared session, CRUD grants, CSRF, PDO, audit]
+    S --> DB[(MySQL: USERS and emcore_* tables)]
+    A --> F[(Private files and document versions)]
+    A --> C[Existing correspondence service]
+```
+
+### Current capability map
+
+The following identifies implementation in the repository, not a claim that every feature is installed or accepted in production. For the actual installed versions and acceptance, consult each module's runbook and the deployment operator.
+
+| Domain | Current source capability | Primary reference |
+|---|---|---|
+| Governance | ProcessMaker active-user identity, independent module C/R/U/D grants, permission administration, audit before/after records and read API | [Developer guide](DEVELOPER_GUIDE.md) |
+| Master data | Companies and persons; mine registration, owned/contractor/personnel-related scope, technical managers and audited soft-merge lineage | [Management capability guide](MODULES_AND_MANAGEMENT_CAPABILITIES.md), [mine reference](../EMCORE_dev_reference_addendum.md) |
+| Mine records | Categorized follow-up history, private attachments, permit images, and links to existing correspondence | [Mine history](MINE_HISTORY_MODULE.md), [panel guide](../panels/README.md) |
+| Drilling | Borehole profiles, mobile rigs, crew/personnel, daily reports, hours, checklist, images and analytics | [Drilling](DRILLING_MODULE.md), [analytics](DRILLING_ANALYTICS.md), [boreholes](BOREHOLE_PROFILES.md) |
+| Contracts | Own company and counterparties, main/related contracts, statements and their events, document dates and versions, history, reminders, obligations, guarantee/insurance evidence, archive import and correspondence | [Contracts module](CONTRACTS_MODULE.md) |
+| Procurement | Tender and auction register, deadlines, private attachments, decisions and follow-up stages, notifications, favorites, archives, filter-consistent analytics and legacy import | [Workflow](PROCUREMENT_WORKFLOW.md), [stages](PROCUREMENT_TRACKING_STAGES.md), [analytics](PROCUREMENT_ANALYTICS.md) |
+| Contract–procurement links | Bidirectional many-to-many links between contracts and tenders; double-module visibility, origin update grant, procurement scope, audit and repeat-safe batch writes | [Contracts v6.0](CONTRACTS_MODULE.md), [migration 035](../database/migrations/035_emcore_contract_procurement_links.sql) |
+| Mining royalties (حقوق دولتی) | Independent mine-based module: annual final assessments and details, monthly cadastre images and payable-balance snapshots, payment correspondence with explanation | [Royalties master plan](ROYALTIES_MASTER_FA.md), [API](../emcore_api/emcore_royalties.php) |
+| Trade documents | PI-led import/export cases, CI/PL, issuer counters, Word templates, document versions and private attachments | [Trade documents](TRADE_DOCUMENTS_MODULE.md) |
+| Meeting minutes | Company/year numbering, internal/external participants, versioned scans and optional attachments | [Meeting minutes](MEETING_MINUTES_MODULE.md) |
+| Business contacts | Shared business-card archive, countries/contact locations, collections, exhibitions and follow-up; private previews and source-preserving import | [Business cards](BUSINESS_CARDS_MODULE.md) |
+| Visitors | Arrival, host, checkout, filters and audited corrections | [Visitor log](VISITOR_LOG_MODULE.md) |
+| Planned domains | Dedicated company-person relations, memberships, digital-signature tokens, email accounts, internet services, general attachments and unified expiry cockpit are described in older designs but should not be assumed complete | [Roadmap](ROADMAP.md), [schema reference](../db_schema.md) |
+
+Mining royalties phases 1–4 are documented as implemented and independently fixture-tested; phase 5 (integrated acceptance and release instructions) remains open in the module's master plan. Payment correspondence is a record of the related letter and its reason, not proof of settlement and not a balance deduction. Monthly cadastre snapshots preserve the source figure (including a valid zero balance); optional unknown figures remain null. Monetary amounts support up to six decimal places after migration 040. No production acceptance for this module was independently verified in this audit.
+
+### Cross-module design
+
+Companies, persons and mines are shared reference entities. A mine can connect to technical managers, drilling boreholes and reports, permits, its own follow-up history and royalties records. Contracts have their own parties, mine associations, related contracts, statements and document versions. The contract–tender association introduced in migration 035 is a real many-to-many relationship, not an inferred match by title. The correspondence integration links stable letter identities and resolves visible details against the user's current permissions. These connections make a mine- or contract-centered management view a plausible next development direction; not every proposed relationship or combined dashboard already exists.
+
+Common conventions verified in the code and module references:
+
+- Identity comes from an active ProcessMaker `USERS.USR_UID` via `$_SESSION['USER_LOGGED']`; no duplicate employee password store.
+- Same-origin action-based POST endpoints reuse `_bootstrap.php`, `_module_permissions.php` and `_audit.php`; PDO prepared statements, safe JSON errors and session-bound CSRF are shared foundations.
+- The server, not button visibility, enforces module and record access. Cross-module links must preserve both source and destination read scope.
+- Writes normally use database transactions and before/after audit records. Newer modules also use `lock_version` (conflicting writes return 409), stable request identifiers for retry and entity ownership checks; older APIs do not uniformly implement every newer convention.
+- Preserve original documents, historical source identifiers and unknown values; use private storage, controlled download, soft deletion and versioned files where appropriate. Database and private-file backups must remain consistent.
+- Persian dates and numbers are a user-facing requirement. Use validated Jalali/Gregorian conversion for deadlines and calculations, with module-specific timezone semantics. Preserve exact decimal amounts rather than floating-point approximations.
+- Prefer shared `EmcoreUI` components (calendar, participant selection, modal, upload queue) with scoped CSS and existing Vazirmatn/brand assets. New reusable correspondence selection uses `EmcoreCorrespondenceBrowser` in `correspondence-browser.js/.css`; the older two-field picker remains for existing consumers. See [shared correspondence contract](CORRESPONDENCE_BROWSER.md).
+
+### Repository and migration orientation
+
+| Location | Responsibility |
+|---|---|
+| `emcore_api/` | Public module endpoints and shared/domain/storage helpers |
+| `emcore_assets/` | Shared and module-specific JS/CSS, fonts and reusable selectors |
+| `panels/` | Deployable ProcessMaker WebControls; permission-aware user interface |
+| `database/migrations/` | Ordered, additive SQL changes through 040; baseline core tables are still external prerequisites |
+| `tools/` | Importers, release checks, fixture routers and isolated PHP/MySQL/browser tests |
+| `docs/`, `tasks/` | Module contracts, runbooks, architectural decisions and work plans |
+| `dataset/` | Ignored source material; never a deployment configuration or public data source |
+| `processmaker/procurement/` | Retirement notice for the old native procurement workflow |
+| `deploy.ps1` | Windows helper for fast-forward Git pull and API/assets copy, excluding local configuration |
+
+The prior local snapshot contained 34 migrations, 50 PHP files (including helpers/config example), 15 module Panel HTML files and 84 tracked files under `tools/`. These are historical counts, not counts for current main. Its local Graphify report covered 1,747 nodes and 3,897 edges on 8 December 2026; it is an optional navigation aid, not current authoritative source. The remote comparison shows migration additions 035–040, a new royalties panel and API/helpers, shared correspondence and contract–procurement components, fixtures and tests. The migration groups after the original guide are:
+
+| Migrations | Scope |
+|---|---|
+| 016–018 | Procurement favorites, in-panel workflow and follow-up stages |
+| 019–023 | Mine history, business-card exhibitions/follow-up/collections and procurement stage options |
+| 024–025 | Contracts and history files |
+| 026–029 | Borehole profiles, business-card PDF, drilling report images and personnel |
+| 030–034 | Contract project archive, PQ depths, mine permits, mine-history letters and contract document information |
+| 035 | Contract–tender association |
+| 036–040 | Royalties grants, payment letters, assessments, cadastre snapshots and fractional amounts |
+
+Follow each module's dependency and deployment instructions; not all migrations can be blindly rerun. The deployment script improves file copying but does not apply database migrations, publish Dynaform contents, grant permissions or perform production acceptance. It is not an end-to-end release pipeline.
+
+### Audit findings and maintenance priorities
+
+The following are engineering priorities from source review, not measured production incidents or a comprehensive security certification. Existing design debt in section 9 remains relevant. Priorities reflect impact and the need to verify deployment, rather than a quantified risk score.
+
+| Priority | Observation / evidence | Recommended next action |
+|---|---|---|
+| High | Historical DB credential incident and pending operator actions are recorded in [Roadmap phase 0](ROADMAP.md#phase-0--immediate-credential-response). Completion was not verified. | Confirm rotation, dedicated least-privilege DB account and history remediation with the operator; never reproduce credentials. |
+| High | Module activation and effective authorization are not uniformly enforced at a common boundary; newer endpoints such as contracts and royalties explicitly check active-module state. | Standardize fail-closed permission and module activation semantics across public endpoints and capability responses; verify inactive cases and existing legitimate grants. |
+| High | Contracts documentation states that module readers can see all cases and documents, including sensitive archived financial, personnel and identity material. This is a documented access model, not proof of unauthorized access. | Review read scope with data owners and confirm intended company/record restrictions before expanding access. |
+| Medium | Prior review observed large individual UI files (procurement panel ~137 KiB, contracts JS ~126 KiB) and repeated panel-local logic. | Extract cohesive features gradually where they change; preserve API behavior and add targeted regression tests. |
+| Medium | Shared UI and correspondence components are available but the panel portfolio is not fully migrated. | Reuse them for new work; migrate older consumers one at a time with keyboard/mobile, date and upload regression checks. |
+| Medium | API response shapes, paging, lock versions, idempotency and date conversion differ across module generations. | Choose explicit contracts, don't infer universal behavior from one endpoint; consolidate shared rules selectively. |
+| Medium | Release tooling and isolated fixtures exist, but native Dynaform installation and deployment acceptance remain separate; no tracked common CI pipeline was found during the previous audit. | Establish a repeatable fixture/CI matrix and record installed commit, migrations, panel versions and acceptance per module. |
+| Medium | Older general documents describe superseded workflow and omit recent modules; graph output predates some commits. | Use executable code and migrations first, current module specifications next, and this dated onboarding summary as navigation. Update historical references only when their evidence changes. |
+
+**Qualitative assessment:** architecture and modular extension are good; documentation and module-specific test infrastructure are substantial. UI consistency, cross-module integration, legacy maintainability and release automation are areas to improve incrementally. This assessment does not establish a performance SLA, test coverage percentage or security certification.
+
+### Development and verification checklist
+
+1. Define the users, business scenario, lifecycle, required and optional data, and existing entities to reuse. Decide whether this is an independent module or an extension of a current one.
+2. Read [the developer guide](DEVELOPER_GUIDE.md), relevant module docs and executable callers; distinguish current code from historical architecture. Inspect the worktree and preserve other contributors' changes.
+3. Design additive migrations, explicit relationships, unique constraints, retention and soft-delete dependencies; do not copy private source data into fixtures.
+4. Implement the API using the shared session, permissions, CSRF, validation, transactions and audit. Define retry/concurrency behavior and validate object/file ownership and cross-module access.
+5. Build the Persian RTL panel using the existing corporate UI and shared widgets; keep module-specific assets scoped and versioned. Use same-origin paths.
+6. Exercise positive/negative authorization, validation, concurrent/stale updates, retries, file behavior, data quality and the affected browser flows on an isolated environment. Accept in a real ProcessMaker Dynaform before production use.
+7. Update the module contract, migration and deployment order, test evidence, rollback and remaining acceptance items. Back up database and file storage together before installation.
+
+**Verification boundary:** the earlier local audit was read-only; `node --check` passed for the JavaScript assets available at that time. PHP and Docker were not on that environment's PATH, so no complete backend, database or production ProcessMaker tests were executed in that audit. The 28 December refresh compares and reads remote source and module documentation; it does not rerun integration tests or verify the local working copy. Existing fixture test results cited above are reported by module documentation, not newly executed here.
+
+---
+
+## Historical onboarding reference — October 2026
+
+The remaining numbered chapters preserve the original source-pinned onboarding review, including the related Todo and Kanboard projects. Their dated procurement native-route descriptions, module counts, package inventory and deployment status are historical. The current audit above and current module-specific instructions take precedence for implementation and installation.
 
 <a id="overview"></a>
 
