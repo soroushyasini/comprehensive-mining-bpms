@@ -1,0 +1,194 @@
+<section id="em-nt" dir="rtl" lang="fa">
+<style>
+#em-nt{--green:#006654;--line:#dbe5e1;font:15px/1.85 Vazirmatn,Tahoma,sans-serif;color:#173b35;background:#f4f7f6;padding:clamp(10px,2vw,28px);border-radius:16px}
+#em-nt *{box-sizing:border-box}
+#em-nt :is(h2,h3,p){margin:0 0 8px;font-family:inherit;color:inherit}
+#em-nt h2{font-size:23px;font-weight:bold}
+#em-nt h3{font-size:17px;font-weight:bold}
+#em-nt :is(button,input,select){font:inherit;color:inherit;margin:0}
+#em-nt :is(button,select,input:not([type=checkbox])){background:white;border:1px solid #bfceca;border-radius:9px;padding:6px 12px;min-height:40px;max-width:100%}
+#em-nt button{cursor:pointer;white-space:nowrap}
+#em-nt button:hover{border-color:var(--green);background:#e8f6f1}
+#em-nt :is(button.primary,button[aria-pressed=true]){background:var(--green);border-color:var(--green);color:white}
+#em-nt button:disabled{opacity:.52;cursor:default}
+#em-nt input[type=checkbox]{width:17px;height:17px;accent-color:var(--green)}
+#em-nt :is(header,nav,.rownt,label,.metrics){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#em-nt header{justify-content:space-between}
+#em-nt label{font-weight:normal;margin:0;cursor:pointer}
+#em-nt .metrics{margin:14px 0}
+#em-nt .metrics div,#em-nt article{background:white;border:1px solid var(--line);border-radius:13px;padding:16px}
+#em-nt .metrics div{flex:1;min-width:125px;color:#516960}
+#em-nt .metrics b{display:block;color:var(--green);font-size:24px}
+#em-nt .split{display:grid;grid-template-columns:minmax(210px,1fr) minmax(0,2fr);gap:16px}
+#em-nt .list{display:grid;gap:7px;max-height:380px;overflow:auto;padding:5px}
+#em-nt .list button{white-space:normal;text-align:right}
+#em-nt article{min-width:0}
+#em-nt .scroll{overflow:auto;max-height:540px;margin-top:12px}
+#em-nt table{width:100%;border-collapse:collapse;font:inherit;white-space:nowrap}
+#em-nt :is(td,th){border:0;border-bottom:1px solid var(--line);padding:10px;text-align:right;vertical-align:middle}
+#em-nt th{background:#edf4f1;position:sticky;top:0;z-index:1}
+#em-nt td button{font-size:14px;min-height:32px}
+#em-nt small,#em-nt p{color:#536b63;font-size:14px}
+#em-nt .pill{color:#075b44;background:#def5e9;padding:3px 10px;border-radius:20px}
+#em-nt .quiet{color:#795019;background:#fff2d6}
+#em-nt [role=status]{min-height:30px;color:var(--green);margin:5px 0}
+#em-nt .rownt{margin:10px 0}
+#em-nt pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:420px;direction:ltr;text-align:left}
+#em-nt summary{cursor:pointer;color:var(--green)}
+@media(max-width:800px){#em-nt .split{grid-template-columns:1fr}#em-nt article{padding:10px}}
+</style>
+<header><h2>مدیریت مرکز اعلان‌ها</h2><button type="button" class="reload">تازه‌سازی</button></header>
+<div class="metrics"></div><nav aria-label="مدیریت اعلان‌ها"></nav>
+<div role="status">در حال دریافت اطلاعات…</div><div class="view"></div>
+<script>
+(function(){
+const root=document.getElementById('em-nt');
+if(!root||root.dataset.ready)return;
+root.dataset.ready=1;
+const $=s=>root.querySelector(s), view=$('.view'), note=$('[role=status]');
+const tabs=['کاربران و بله','گروه‌ها','مجوز ارجاع','تبادل اسناد','ارسال‌های آزمایشی','سوابق تغییرات'];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const num=n=>Number(n).toLocaleString('fa-IR');
+const btn=(a,t,id='',cls='')=>'<button type="button" data-do="'+a+'" data-id="'+esc(id)+'" class="'+cls+'">'+esc(t)+'</button>';
+const cb=(id,t,on=false)=>'<label><input type="checkbox" class="'+id+'" '+(+on?'checked':'')+'>'+esc(t)+'</label>';
+const opts=rows=>rows.map(([k,t])=>'<option value="'+esc(k)+'">'+esc(t)+'</option>').join('');
+const table=(heads,rows)=>'<div class="scroll"><table><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
+(rows.length?rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="'+heads.length+'">موردی پیدا نشد.</td></tr>')+'</tbody></table></div>';
+const date=s=>s?new Date(s.replace(' ','T')+'Z').toLocaleString('fa-IR',{timeZone:'Asia/Tehran',dateStyle:'short',timeStyle:'short'}):'—';
+const state={pending:'در صف',sent:'ارسال موفق',unknown:'در انتظار نتیجه',failed:'ناموفق',cancelled:'لغو شد'};
+let d,csrf,write,busy=false,tab=0,group='0',history=[],filter='',only='',timer,selected='';
+const full=u=>[u.label?.trim(),u.username].filter(Boolean).join(' · ')||u.uid;
+const user=id=>{const u=d.users.find(u=>u.uid===id);return u?full(u):id};
+const members=id=>d.members.filter(m=>String(m.group_id)===String(id)).map(m=>m.usr_uid);
+const personOptions=()=>d.users.map(u=>[u.uid,full(u)]);
+const metric=(n,t)=>'<div><b>'+num(n)+'</b>'+t+'</div>';
+function notice(t,bad=false){note.textContent=t;note.style.color=bad?'#a32e22':''}
+async function request(action='list',fields={}){
+ if(busy)return;
+ busy=true; clearTimeout(timer);
+ try{
+  const res=await fetch('/emcore_api/emcore_notification_admin.php',{method:'POST',credentials:'same-origin',body:new URLSearchParams({action,rev:d?.rev||'',csrf_token:csrf||'',...fields})});
+  const result=await res.json();
+  if(!result.success)throw Error(result.error||'خطای سرور');
+  if(action==='history'){
+   history=fields.before?history.concat(result.data):result.data;
+   if(tab===5)showHistory(result.data.length===50);
+   notice('زمان رویدادها مطابق ساعت سرور دیتابیس است.');
+   return;
+  }
+  d=result.data;csrf=result.csrf_token;write=!!Number(result.permissions.can_update);
+  if(action==='group')group=String(d.groups.find(g=>g.title===fields.title)?.id||0);
+  notice(action==='test'?'درخواست ارسال ثبت شد. نتیجه را در «ارسال‌های آزمایشی» ببینید.':action==='list'?(write?'':'دسترسی فقط برای مشاهده'):'تغییرات ذخیره شد.');
+  render();
+ }catch(e){notice(e instanceof SyntaxError?'پاسخ سرور معتبر نیست. مسیر API و نشست را بررسی کنید.':e.message,true)}
+ finally{busy=false}
+}
+function render(){
+ clearTimeout(timer);
+ const n=d.users.filter(u=>u.verified_at).length;
+ $('.metrics').innerHTML=metric(d.users.length,'کاربر فعال')+metric(n,'متصل به بله')+metric(d.users.length-n,'بدون اتصال')+metric(d.groups.filter(g=>+g.is_active).length,'گروه فعال');
+ $('nav').innerHTML=tabs.map((t,i)=>btn('tab',t,i)).join('');
+ root.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===tab)));
+ if(tab===0||tab===3){
+  view.innerHTML='<article><div class="rownt"><input class="search" placeholder="نام یا نام کاربری" aria-label="جست‌وجو" value="'+esc(filter)+'">'+
+   (tab===0?'<select class="only" aria-label="وضعیت اتصال">'+opts([['','همهٔ کاربران'],['1','متصل'],['0','بدون اتصال']])+'</select>':'<p>فایل محرمانه فقط در پنل داخلی مجاز است. دریافت فایل از بازو فقط برای سند عادی مجاز است.</p>')+'</div><div class="results"></div></article>';
+  $('.search').oninput=e=>{filter=e.target.value;users()};
+  if($('.only')){$('.only').value=only;$('.only').onchange=e=>{only=e.target.value;users()}}
+  users();
+ }else if(tab===1)groups();
+ else if(tab===2)grants();
+ else if(tab===4){
+  view.innerHTML='<article><h3>۱۰۰ درخواست اخیر</h3><p>زمان تهران · ارسال موفق یعنی پذیرش پیام توسط بله.</p>'+
+   table(['گیرنده','درخواست‌کننده','ثبت','پردازش','وضعیت'],d.tests.map(t=>[esc(user(t.usr_uid)),esc(user(t.actor_uid)),date(t.created_at),date(t.processed_at),state[t.state]]))+'</article>';
+  if(d.tests.some(t=>['pending','unknown'].includes(t.state)&&Date.now()-Date.parse(t.created_at.replace(' ','T')+'Z')<90000))timer=setTimeout(()=>request(),5000);
+ }else{view.innerHTML='';setTimeout(()=>{if(tab===5)request('history')},0)}
+ if(!write)view.querySelectorAll('input[type=checkbox],.title').forEach(el=>el.disabled=true);
+}
+function users(){
+ const rows=d.users.filter(u=>full(u).toLowerCase().includes(filter.trim().toLowerCase())&&(tab===3||!only||+only===Number(!!u.verified_at)));
+ $('.results').innerHTML=tab===0?table(['کاربر','وضعیت','نام در بله','زمان اتصال','گروه‌های فعال','آزمون'],rows.map(u=>[
+ esc(full(u)),u.verified_at?'<span class="pill">متصل</span>':'<span class="pill quiet">بدون اتصال</span>',esc(u.display_name||'—'),date(u.verified_at),
+ esc(d.groups.filter(g=>+g.is_active&&members(g.id).includes(u.uid)).map(g=>g.title).join('، ')||'—'),
+ u.verified_at&&write?btn('test','ارسال آزمایشی',u.uid):'—'])):
+ table(['کاربر','ارسال سند به بازو','دریافت سند از بازو',''],rows.map(u=>[esc(full(u)),cb('upload','بارگذاری',u.can_upload),cb('receive','دریافت',u.can_receive),write?btn('files','ذخیره',u.uid):'']));
+ if(!write)view.querySelectorAll('input[type=checkbox]').forEach(x=>x.disabled=true);
+}
+function groups(){
+ const g=d.groups.find(x=>String(x.id)===group), ids=members(group);
+ const choices=personOptions().concat(ids.filter(i=>!d.users.some(u=>u.uid===i)).map(i=>[i,'غیرفعال · '+i]));
+ view.innerHTML='<div class="split"><article><h3>گروه‌های اعلان</h3><div class="list">'+(write?btn('choose','＋ گروه جدید','0','primary'):'')+
+ d.groups.map(x=>btn('choose',x.title+' · '+num(members(x.id).length)+' نفر'+(+x.is_active?'':' · غیرفعال'),x.id,String(x.id)===group?'primary':'')).join('')+'</div></article>'+
+ '<article><h3>'+(g?'اعضای گروه':'گروه جدید')+'</h3><div class="rownt"><input class="title" maxlength="100" placeholder="نام گروه" value="'+esc(g?.title)+'">'+cb('active','فعال',!g||+g.is_active)+'</div>'+
+ '<input class="find" placeholder="جست‌وجوی عضو"><div class="list">'+choices.map(([id,label])=>'<label><input class="member" type="checkbox" value="'+esc(id)+'" '+(ids.includes(id)?'checked':'')+'>'+esc(label)+'</label>').join('')+'</div>'+
+ (write?btn('group','ذخیره گروه',group,'primary'):'')+'</article></div>';
+ $('.find').oninput=e=>view.querySelectorAll('.member').forEach(x=>x.parentNode.style.display=x.parentNode.textContent.includes(e.target.value.trim())?'':'none');
+}
+function grants(){
+ view.innerHTML='<article><h3>مجوز بر اساس کاربر، ماژول مبدأ و مقصد</h3><p>این مجوزها دسترسی به پروندهٔ اصلی ایجاد نمی‌کنند. برای برداشتن مجوز، ردیف آن را حذف کنید.</p>'+
+ '<div class="rownt"><label>فرستنده<select class="sender">'+opts(personOptions())+'</select></label></div><div class="rules"></div></article>';
+ if(selected)$('.sender').value=selected;
+ $('.sender').onchange=rules;rules();
+}
+function rules(){
+ selected=$('.sender').value;
+ const rules=d.grants.map((r,i)=>[r,i]).filter(([r])=>r.usr_uid===selected);
+ const mods=d.modules.map(m=>[m.module_key,m.name_fa]);
+ const destinations=d.groups.filter(g=>+g.is_active).map(g=>['group:'+g.id,'گروه · '+g.title]).concat(personOptions().map(([k,v])=>['user:'+k,'شخص · '+v]));
+ $('.rules').innerHTML=(write?'<div class="rownt"><label>مبدأ<select class="module">'+opts(mods)+'</select></label><label>مقصد<select class="target">'+opts(destinations)+'</select></label></div><div class="rownt">'+cb('send','ارسال')+cb('transfer','ارجاع مجدد')+cb('collaborate','درخواست همکاری')+btn('grant','ذخیره مجوز','','primary')+'</div>':'')+
+ table(['مبدأ','مقصد','ارسال','انتقال','همکاری',''],rules.map(([r,i])=>[esc(mods.find(m=>m[0]===r.module_key)?.[1]||r.module_key),
+ esc(r.target_type==='user'?user(r.target_id):'گروه · '+(d.groups.find(g=>String(g.id)===r.target_id)?.title||r.target_id)),
+ ...[r.can_send,r.can_transfer,r.can_collaborate].map(v=>+v?'✓':'—'),write?btn('remove','حذف',i):'']));
+ if(write){
+  const sync=()=>{const r=d.grants.find(x=>x.usr_uid===selected&&x.module_key===$('.module').value&&x.target_type+':'+x.target_id===$('.target').value);
+   for(const k of ['send','transfer','collaborate'])$('.'+k).checked=!!Number(r?.['can_'+k])};
+  $('.module').onchange=sync;$('.target').onchange=sync;sync();
+ }
+}
+function showHistory(more){
+ const kinds={group:'گروه',grant:'مجوز ارجاع',files:'مجوز سند',test:'آزمون ارسال'};
+ function describe(json){
+  if(!json)return '—';
+  const v=JSON.parse(json);
+  if(v.members)return v.title+' · '+(+v.is_active?'فعال':'غیرفعال')+' · '+(v.members.map(user).join('، ')||'بدون عضو');
+  if(v.recipient)return user(v.recipient);
+  if(v.target_type){
+   const target=v.target_type==='user'?user(v.target_id):d.groups.find(g=>String(g.id)===v.target_id)?.title||v.target_id;
+   const mod=d.modules.find(m=>m.module_key===v.module_key)?.name_fa||v.module_key;
+   return mod+' ← '+target+' · '+[+v.can_send?'ارسال':'',+v.can_transfer?'انتقال':'',+v.can_collaborate?'همکاری':''].filter(Boolean).join('، ');
+  }
+  return 'بارگذاری '+(+(v.upload??v.can_upload)?'مجاز':'غیرمجاز')+' · دریافت '+(+(v.receive??v.can_receive)?'مجاز':'غیرمجاز');
+ }
+ view.innerHTML='<article>'+table(['زمان','مدیر','موضوع','جزئیات'],history.map(h=>[esc(h.created_at),esc(user(h.actor_usr_uid)),kinds[h.entity_type]||esc(h.entity_type),
+ '<details><summary>'+esc(['grant','files'].includes(h.entity_type)?user(h.entity_id):'قبل و بعد')+'</summary><div>قبل · '+esc(describe(h.before_data))+'</div><div>بعد · '+esc(describe(h.after_data))+'</div></details>']))+(more?btn('more','نمایش قدیمی‌تر'):'')+'</article>';
+}
+$('.reload').onclick=()=>request();
+root.addEventListener('click',e=>{
+ const b=e.target.closest('button[data-do]');if(!b||busy||!d)return;
+ const {do:a,id}=b.dataset;
+ if(a==='tab'){tab=+id;filter='';notice(write?'':'دسترسی فقط برای مشاهده');render();return}
+ if(a==='choose'){group=id;render();return}
+ if(a==='more'){request('history',{before:history[history.length-1].id});return}
+ if(!write)return;
+ const bit=k=>Number($('.'+k).checked);
+ if(a==='group'){
+  const title=$('.title').value.trim();if(!title)return notice('نام گروه را وارد کنید.',true);
+  request(a,{id,title,is_active:bit('active'),members:JSON.stringify([...view.querySelectorAll('.member:checked')].map(x=>x.value))});
+ }
+ if(a==='files'){const row=b.closest('tr');request(a,{uid:id,upload:+row.querySelector('.upload').checked,receive:+row.querySelector('.receive').checked})}
+ if(a==='grant'){
+  const [type,target]=$('.target').value.split(':');
+  if(!bit('send')&&!bit('transfer')&&!bit('collaborate'))return notice('دست‌کم یک مجوز انتخاب کنید.',true);
+  request(a,{uid:selected,type,target,module:$('.module').value,send:bit('send'),transfer:bit('transfer'),collaborate:bit('collaborate')});
+ }
+ if(a==='remove'&&confirm('این مجوز حذف شود؟')){
+  const r=d.grants[+id];request('grant',{uid:selected,module:r.module_key,type:r.target_type,target:r.target_id,send:0,transfer:0,collaborate:0});
+ }
+ if(a==='test'&&confirm('پیام آزمایشی برای '+user(id)+' در بله ارسال شود؟')){
+  const request_id=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+  request(a,{uid:id,request_id});
+ }
+});
+request();
+})();
+</script>
+</section>

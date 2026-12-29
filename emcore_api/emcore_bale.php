@@ -103,10 +103,19 @@ function bale_service($action,$bot)
             ON CONVERT(u.USR_UID USING utf8mb4) COLLATE utf8mb4_unicode_ci=l.usr_uid
             WHERE u.USR_STATUS='ACTIVE' AND l.test_state='pending' ORDER BY verified_at LIMIT 1 FOR UPDATE")->fetch();
         if ($row) bale_query("UPDATE emcore_bale_links SET test_state='unknown',test_at=UTC_TIMESTAMP() WHERE version_id=?",$row['version_id']);
+        if (!$row && ($_POST['admin_tests']??'')==='1') {
+            require_once __DIR__.'/_notification_policy.php';
+            $row=nt_claim_test();
+        }
         return ['job'=>$row];
     }
     $state = emcore_string('state',true,12);
     bale_check(in_array($state,['sent','failed'],true),422);
+    if (($_POST['kind']??'')==='admin_test') {
+        bale_query("UPDATE emcore_notification_tests SET state=?,processed_at=UTC_TIMESTAMP()
+            WHERE request_id=? AND state='unknown'",$state,emcore_string('version_id',true,32));
+        return [];
+    }
     bale_query("UPDATE emcore_bale_links SET test_state=? WHERE version_id=? AND test_state='unknown'",
         $state,emcore_string('version_id',true,32));
     return [];

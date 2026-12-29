@@ -34,7 +34,14 @@ class BotTests(unittest.TestCase):
     def test_unknown_delivery(self, api, bale):
         with self.assertRaises(TimeoutError):
             worker.deliver()
-        api.assert_called_once_with("claim")
+        api.assert_called_once_with("claim", admin_tests=1)
+
+    @patch("worker.bale")
+    @patch("worker.bridge", return_value={"job": {"chat_id": 2, "version_id": "v", "kind": "admin_test"}})
+    def test_admin_delivery(self, api, bale):
+        worker.deliver()
+        self.assertIn("مدیر", bale.call_args.kwargs["text"])
+        api.assert_called_with("result", version_id="v", state="sent", kind="admin_test")
 
 
 if __name__ == "__main__":

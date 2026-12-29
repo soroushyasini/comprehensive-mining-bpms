@@ -90,14 +90,19 @@ def handle(update):
 
 
 def deliver():
-    job = bridge("claim")["job"]
+    job = bridge("claim", admin_tests=1)["job"]
     if job:
+        admin = job.get("kind") == "admin_test"
+        message = ("پیام آزمایشی مدیر مرکز اعلان‌های EMCORE برای بررسی ارتباط با بله. نیازی به پاسخ نیست."
+                   if admin else "اتصال شما به EMCORE تأیید شد. این پیام آزمایشی است.")
         try:
-            bale("sendMessage", chat_id=job["chat_id"], text="اتصال شما به EMCORE تأیید شد. این پیام آزمایشی است.")
+            bale("sendMessage", chat_id=job["chat_id"], text=message)
         except Rejected:
-            bridge("result", version_id=job["version_id"], state="failed")
+            state = "failed"
         else:
-            bridge("result", version_id=job["version_id"], state="sent")
+            state = "sent"
+        extra = {"kind": "admin_test"} if admin else {}
+        bridge("result", version_id=job["version_id"], state=state, **extra)
 
 
 def main():
