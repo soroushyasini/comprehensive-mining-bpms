@@ -34,7 +34,23 @@ class BotTests(unittest.TestCase):
     def test_unknown_delivery(self, api, bale):
         with self.assertRaises(TimeoutError):
             worker.deliver()
-        api.assert_called_once_with("claim", admin_tests=1)
+        api.assert_called_once_with("claim", admin_tests=1, reminders=1)
+
+    @patch("worker.bale")
+    @patch("worker.bridge", return_value={"job": {"chat_id": 2, "version_id": "v", "kind": "reminder","text":"test"}})
+    def test_reminder(self, api, bale):
+        worker.deliver()
+        bale.assert_called_with("sendMessage", chat_id=2, text="test")
+        api.assert_called_with("result", kind="reminder", version_id="v", state="sent")
+        bale.side_effect = worker.RateLimited(90)
+        self.assertEqual(worker.deliver(), 90)
+        api.assert_called_with("result", kind="reminder", version_id="v", state="retry", delay=90)
+        bale.side_effect = worker.Rejected()
+        worker.deliver()
+        api.assert_called_with("result", kind="reminder", version_id="v", state="failed")
+        bale.side_effect = worker.URLError(worker.gaierror())
+        self.assertEqual(worker.deliver(), 30)
+        api.assert_called_with("result", kind="reminder", version_id="v", state="retry", delay=30)
 
     @patch("worker.bale")
     @patch("worker.bridge", return_value={"job": {"chat_id": 2, "version_id": "v", "kind": "admin_test"}})

@@ -58,6 +58,7 @@ check_test(call_test('receive',['update_id'=>50,'payload'=>explode('start=',$exp
     'bale_id'=>77,'chat_id'=>77,'chat_type'=>'private','display_name'=>'fixture'],200,true)['state']==='expired');
 check_test($db->query('SELECT COUNT(*) FROM emcore_audit_log')->fetchColumn()==3);
 require __DIR__.'/_notification_policy.php';
+restore_exception_handler();
 echo "Bale PHP integration passed\n";
 $admin=['admin'=>1];
 $a=str_repeat('a',32);
@@ -109,3 +110,4 @@ call_test('list',$admin,403);
 check_test(!call_test('claim',['admin_tests'=>1],200,true)['job']);
 check_test($db->query("SELECT COUNT(*) FROM emcore_notification_tests WHERE state='cancelled'")->fetchColumn()==1);
 echo "Notification management integration passed\n";
+require __DIR__.'/reminders_test.php';

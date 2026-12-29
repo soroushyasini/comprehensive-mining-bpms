@@ -107,7 +107,15 @@ function bale_service($action,$bot)
             require_once __DIR__.'/_notification_policy.php';
             $row=nt_claim_test();
         }
+        if (!$row && ($_POST['reminders']??'')==='1') {
+            require_once __DIR__.'/_reminder_engine.php';
+            $row=rm_tick();
+        }
         return ['job'=>$row];
+    }
+    if (($_POST['kind']??'')==='reminder') {
+        require_once __DIR__.'/_reminder_engine.php';
+        return rm_result();
     }
     $state = emcore_string('state',true,12);
     bale_check(in_array($state,['sent','failed'],true),422);

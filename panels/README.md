@@ -4,6 +4,7 @@ These are the deployable Panel WebControl files corresponding to the secured API
 
 | Panel | API | Permission module |
 |---|---|---|
+| `emcore_reminders_panel.html` | `emcore_reminders.php` | `reminders` (read, create, update), `notification_admin` for policy administration |
 | `emcore_bale_panel.html` | `emcore_bale.php` | Personal settings for active users |
 | `emcore_notification_admin_panel.html` | `emcore_notification_admin.php` | `notification_admin` (read, update) |
 | `emcore_companies_panel.html` | `/emcore_api/emcore_companies_api.php` | `companies` |

@@ -1,0 +1,61 @@
+<?php
+if (PHP_SAPI!=='cli' || !isset($csrf)) exit;
+require_once __DIR__.'/_reminder_engine.php';
+$db->exec("UPDATE emcore_modules SET is_active=1 WHERE module_key='notification_admin'");
+function reminder_test($action,$p=[],$status=200,$more=[]) {
+    global $csrf;
+    return call_test($action,$more+$csrf+['reminder'=>1,'request_id'=>bin2hex(random_bytes(16)),'payload'=>json_encode($p)],$status);
+}
+function tick_test() {return call_test('claim',['reminders'=>1],200,true)['job'];}
+$cal=['week'=>array_fill(0,7,'08:00-16:00'),'exceptions'=>"1404/01/02",'working'=>true];
+$at=rm_anchor('2025-03-21','15:30',0);
+check_test(rm_jalali(rm_local($at))==='1404/01/01');
+check_test(rm_local(rm_delay($at,120,rm_calendar($cal)))->format('Y-m-d H:i')==='2025-03-23 09:30');
+$rule=['anchor'=>rm_anchor('2025-03-20','09:00',0),'freq'=>'week','step'=>2,'until'=>null,'count'=>3];
+check_test(rm_at($rule,1)['label']==='1404/01/14 09:00' && rm_at($rule,3)===null);
+check_test(rm_at(['freq'=>'year','step'=>1]+$rule,1)['label']==='1404/12/29 09:00');
+$tmpl=$cal+['name'=>'آزمایش','enabled'=>true,'stages'=>[['target'=>'self','min'=>30,'max'=>180]]];
+reminder_test('template',$tmpl,403,['who'=>'b']);
+reminder_test('template',$tmpl);
+check_test(count(reminder_test('list')['templates'])===1);
+$p=['module'=>'reminders','title'=>'پیگیری','clock'=>'09:00','mode'=>'relative','days'=>1,'freq'=>'week','step'=>2,
+    'count'=>2,'targets'=>['self'],'template'=>1,'template_rev'=>1,'delays'=>[60]];
+check_test(count(reminder_test('preview',$p)['times'])===2);
+reminder_test('preview',['targets'=>['user:'.$b]]+$p,403);
+reminder_test('preview',['delays'=>[999]]+$p,422);
+$key=['request_id'=>bin2hex(random_bytes(16))];
+$id=reminder_test('save',$p,200,$key)['id'];
+check_test(reminder_test('save',$p,200,$key)['id']===$id);
+reminder_test('cancel',['id'=>$id,'revision'=>1],409,['who'=>'b']);
+$db->exec("UPDATE emcore_reminders SET next_at=UTC_TIMESTAMP()");
+check_test(!tick_test());
+check_test(count(reminder_test('list')['inbox'])===1);
+reminder_test('done',['id'=>$id,'revision'=>1]);
+check_test(!tick_test());
+$other=reminder_test('save',['who'=>'b','template'=>0]+$p,200,['who'=>'b'])['id'];
+$db->exec("UPDATE emcore_reminders SET next_at=UTC_TIMESTAMP() WHERE id=$other");
+$job=tick_test();
+check_test($job['kind']==='reminder' && !tick_test());
+call_test('result',['kind'=>'reminder','version_id'=>$job['version_id'],'state'=>'retry','delay'=>120],200,true);
+check_test(!tick_test());
+$db->exec("UPDATE emcore_reminder_deliveries SET available_at=UTC_TIMESTAMP() WHERE state='pending'");
+$job=tick_test();
+call_test('result',['kind'=>'reminder','version_id'=>$job['version_id'],'state'=>'sent'],200,true);
+check_test(!tick_test());
+$db->exec("INSERT INTO emcore_modules(module_key,name_fa,name_en) VALUES('contracts','قراردادها','Contracts')");
+$db->exec("INSERT INTO emcore_user_permissions(usr_uid,module_key,can_read) VALUES('$a','contracts',1)");
+$db->exec("CREATE TABLE emcore_contracts(id INT, deleted_at DATETIME,merged_into INT)");
+$db->exec("CREATE TABLE emcore_contract_actions(id INT,contract_id INT,status VARCHAR(20),due_on DATE,title TEXT,due_fa TEXT)");
+$db->exec("INSERT INTO emcore_contracts(id) VALUES(1)");
+$db->exec("INSERT INTO emcore_contract_actions VALUES(1,1,'open',DATE_ADD(UTC_DATE(),INTERVAL 5 DAY),'test','')");
+$cid=reminder_test('save',['mode'=>'contract','module'=>'contracts','source'=>1,'before'=>2,'template'=>0,'freq'=>'once']+$p)['id'];
+$db->exec("UPDATE emcore_contract_actions SET due_on=DATE_ADD(due_on,INTERVAL 7 DAY)");
+tick_test();
+check_test((int)$db->query("SELECT revision FROM emcore_reminders WHERE id=$cid")->fetchColumn()===2);
+$db->exec("UPDATE emcore_contract_actions SET status='done'");
+tick_test();
+check_test($db->query("SELECT state FROM emcore_reminders WHERE id=$cid")->fetchColumn()==='done');
+echo "Reminder integration passed\n";
+$race=reminder_test('save',['template'=>0,'freq'=>'once']+$p)['id'];
+$db->exec("UPDATE emcore_reminders SET next_at=UTC_TIMESTAMP() WHERE id=$race");
+file_put_contents('/tmp/race-id',(string)$race);

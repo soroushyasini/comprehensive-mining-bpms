@@ -1,0 +1,178 @@
+<section id="em-rm" lang="fa" dir="rtl">
+<style>
+#em-rm{background:#f2f6f5;padding:clamp(10px,2vw,26px);font:15px/1.9 Vazirmatn,Tahoma,sans-serif;color:#173c36;border-radius:16px}
+#em-rm *{box-sizing:border-box}
+#em-rm :is(input,button,select,textarea){font:inherit;border:1px solid #bacdc7;border-radius:9px;padding:7px 10px;margin:0;color:inherit;background:white;min-width:0;max-width:100%}
+#em-rm button{cursor:pointer;white-space:nowrap}
+#em-rm button:hover{border-color:#075b48}
+#em-rm :is(.primary,button[aria-pressed=true]){background:#076453;border-color:#076453;color:white}
+#em-rm button:disabled{opacity:.5;cursor:default}
+#em-rm :is(.line,nav,header,.checks){display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
+#em-rm header{justify-content:space-between}
+#em-rm :is(h2,h3,p,label){margin:0;color:inherit}
+#em-rm p{font-size:14px;color:#516b64}
+#em-rm h2{font-size:23px}
+#em-rm h3{font-size:17px}
+#em-rm article{padding:18px;border:1px solid #d5e4de;border-radius:14px;background:white;margin:10px 0;min-width:0;overflow-wrap:anywhere}
+#em-rm .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr));gap:14px;margin:12px 0}
+#em-rm label{font-weight:normal;display:grid;gap:4px;min-width:0}
+#em-rm .checks{max-height:180px;overflow:auto;background:#f3f8f6;padding:10px}
+#em-rm .checks label{display:flex;align-items:center}
+#em-rm input[type=checkbox]{accent-color:#076453;width:17px;height:17px}
+#em-rm [hidden]{display:none!important}
+#em-rm input[type=number],#em-rm input[type=time],#em-rm textarea{direction:ltr}
+#em-rm .notice{color:#065941;min-height:12px}
+#em-rm .scroll{overflow:auto;max-height:540px}
+#em-rm table{width:100%;border-collapse:collapse;white-space:nowrap;font:inherit}
+#em-rm :is(td,th){border:0;border-bottom:1px solid #dae7e2;padding:10px;text-align:right}
+#em-rm th{position:sticky;top:0;background:#e8f2ef}
+#em-rm .preview{border-right:4px solid #d0a252;background:#fcf8ed;padding:12px}
+</style>
+<header><h2>مرکز یادآوری‌ها</h2><button type="button" data-cmd="refresh">تازه‌سازی</button></header>
+<nav aria-label="یادآوری‌ها"></nav><div class="notice" role="status">در حال دریافت اطلاعات…</div><div class="body"></div>
+<script>
+(function(){
+const root=document.getElementById('em-rm');
+if(!root||root.dataset.started)return;
+root.dataset.started=1;
+const $=s=>root.querySelector(s),all=s=>Array.from(root.querySelectorAll(s)),body=$('.body');
+const esc=x=>String(x??'').replace(/[<>&"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const btn=(cmd,t,id='',cls='')=>'<button type="button" data-cmd="'+cmd+'" data-id="'+esc(id)+'" class="'+cls+'">'+esc(t)+'</button>';
+const opt=(list,sel)=>list.map(([k,t])=>'<option value="'+esc(k)+'" '+(String(sel)===String(k)?'selected':'')+'>'+esc(t)+'</option>').join('');
+const field=(key,label,value='',type='text')=>'<label>'+label+'<input class="'+key+'" type="'+type+'" value="'+esc(value)+'"></label>';
+const select=(key,label,list,value)=>'<label>'+label+'<select class="'+key+'">'+opt(list,value)+'</select></label>';
+const table=(heads,rows)=>'<div class="scroll"><table><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
+ rows.map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+(rows.length?'':'<p>هنوز موردی ثبت نشده است.</p>')+'</div>';
+const val=k=>$('.'+k).value.trim();
+const fa=(s,time=true)=>s?new Date(s).toLocaleString('fa-IR-u-nu-latn',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit',...(time?{hour:'2-digit',minute:'2-digit'}:{})}).replace(/\u200e/g,''):'—';
+const local=s=>s?fa(s.replace(' ','T')+'Z'):'—';
+const format={active:'فعال',done:'انجام شد',cancel:'لغو شد',blocked:'متوقف',internal:'فقط داخلی',pending:'در صف',cancelled:'لغو شد',failed:'ناموفق',sent:'ارسال موفق',unknown:'نامشخص'};
+let data,csrf,busy=false,tab='mine',editing,requestId,previewed;
+function note(t,bad=false){$('.notice').textContent=t;$('.notice').style.color=bad?'#a32e22':''}
+async function api(action,payload={}){
+ const response=await fetch('/emcore_api/emcore_reminders.php',{method:'POST',credentials:'same-origin',body:new URLSearchParams({action,csrf_token:csrf||'',payload:JSON.stringify(payload),request_id:requestId||''})});
+ const r=await response.json();
+ if(!r.success)throw Error(r.error);
+ csrf=r.csrf_token;return r.data;
+}
+async function load(msg=''){
+ data=await api('list');note(msg);show();
+}
+function show(){
+ const tabs=[['mine','یادآوری‌های من'],['inbox','دریافتی‌ها'],['queue',data.admin?'صف سازمان':'وضعیت ارسال']];
+ if(+data.can.can_create)tabs.unshift(['new','＋ یادآوری جدید']);
+ if(data.manage)tabs.push(['templates','الگو و تقویم کاری']);
+ $('nav').innerHTML=tabs.map(([id,label])=>btn('tab',label,id,tab===id?'primary':'')).join('');
+ if(tab==='new')return editor();
+ if(tab==='templates')return templates();
+ if(tab==='mine'){
+  body.innerHTML='<article><h3>برنامه‌های من</h3><p>زمان‌ها به وقت تهران هستند. «انجام شد» تکرار و هشدارهای آیندهٔ این برنامه را متوقف می‌کند.</p>'+
+    table(['عنوان','نوبت بعدی','وضعیت','عملیات'],data.rules.map(r=>[esc(r.title),local(r.next_at),r.state==='active'&&!r.next_at?'بدون نوبت جدید':format[r.state]||esc(r.state),
+    r.state==='active'&&+data.can.can_update?btn('edit','ویرایش',r.id)+' '+btn('done','انجام شد',r.id)+' '+btn('cancel','لغو',r.id):'—']))+'</article>';
+ }else if(tab==='inbox')body.innerHTML='<article>'+table(['عنوان','موعد','نوع'],data.inbox.map(r=>[esc(r.title),local(r.scheduled_at),+r.stage?'هشدار '+r.stage:'یادآوری']))+'</article>';
+ else body.innerHTML='<article><p>۲۰۰ مورد آخر · وضعیت نامشخص را پیش از ارسال مجدد بررسی کنید. رسیدگی پس از دو دقیقه ممکن است.</p>'+
+ table(['عنوان','گیرنده','موعد','مرحله','وضعیت','تلاش','آخرین تغییر','رسیدگی'],data.jobs.map(r=>[esc(r.title),esc(r.recipient),local(r.scheduled_at),+r.stage?'هشدار '+r.stage:'اصلی',format[r.state],+r.attempts,local(r.updated_at),
+ data.manage&&['failed','unknown'].includes(r.state)?btn('retry','ارسال مجدد',r.id)+' '+btn('stop','توقف',r.id):'—']))+'</article>';
+}
+function editor(){
+ const r=editing?JSON.parse(editing.rule_json):{};
+ requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+ previewed=null;
+ body.innerHTML='<article><h3>'+(editing?'ویرایش برنامه':'یادآوری جدید')+'</h3><p>فقط متن قابل اشتراک بنویسید. عنوان عیناً در گفت‌وگوی خصوصی بله می‌آید.</p>'+
+ field('title','عنوان پیام',r.title)+'<div class="grid">'+
+ select('module','مبدأ',data.modules.map(m=>[m.module_key,m.name_fa]),r.module||'reminders')+
+ select('mode','نوع موعد',[['fixed','تاریخ شمسی'],['relative','چند روز دیگر'],['contract','قبل از موعد پیگیری قرارداد']],r.source?'contract':'fixed')+
+ field('clock','ساعت تهران',r.clock||'09:00','time')+
+ field('date','تاریخ · سال/ماه/روز',r.anchor?fa(r.anchor*1000,false):data.today)+field('days','روز از امروز',1,'number')+
+ select('source','پیگیری باز قرارداد',data.sources.map(s=>[s.id,s.due_fa+' · '+s.title]),r.source)+field('before','چند روز پیش از موعد',r.before||0,'number')+'</div>'+
+ '<h3>گیرندگان</h3><div class="checks targets"></div><div class="grid">'+
+ select('freq','تکرار',[['once','یک‌بار'],['day','روزانه'],['week','هفتگی'],['month','ماهانه شمسی'],['year','سالانه شمسی']],r.freq)+
+ field('step','فاصلهٔ تکرار',r.step||1,'number')+
+ select('end','پایان تکرار',[['open','تا اعلام انجام یا لغو'],['count','تعداد نوبت'],['until','تاریخ پایان']],r.count?'count':r.until?'until':'open')+
+ field('count','تعداد نوبت',r.count||3,'number')+field('until','تا تاریخ شمسی',r.until?fa(r.until*1000,false):'')+'</div>'+
+ '<p>برای هر دو هفته، هفتگی و فاصلهٔ ۲ را انتخاب کنید. روز ناموجود به آخرین روز ماه منتقل می‌شود.</p></article>'+
+ '<article>'+select('template','هشدار پس از موعد',[[0,'بدون هشدار'],...data.templates.filter(t=>+t.enabled).map(t=>[t.id,t.title])],r.template)+
+ '<div class="grid delays"></div><p>هشدارها از موعد هر نوبت محاسبه می‌شوند. در حالت قراردادی، مبنا موعد اصلی پیگیری است.</p></article>'+
+ '<div class="line">'+btn('preview','پیش‌نمایش نوبت‌ها','','primary')+btn('tab','انصراف','mine')+'</div><div class="out"></div>';
+ const targets=()=>{$('.targets').innerHTML=[['self','خودم'],...data.targets.filter(t=>t.module_key===val('module')).map(t=>[t.code,t.label])].map(([k,t])=>'<label><input type="checkbox" value="'+esc(k)+'" '+((r.targets||['self']).includes(k)?'checked':'')+'>'+esc(t)+'</label>').join('')};
+ const visible=()=>{
+  const mode=val('mode'),repeat=val('freq')!=='once';
+  for(const [k,on] of Object.entries({date:mode==='fixed',days:mode==='relative',source:mode==='contract',before:mode==='contract',step:repeat,end:repeat,count:repeat&&val('end')==='count',until:repeat&&val('end')==='until'}))$('.'+k).parentNode.hidden=!on;
+ };
+ const alerts=()=>{
+  const t=data.templates.find(t=>t.id==val('template'));
+  const dest=k=>({primary:'گیرندگان اصلی',self:'خودم'})[k]||data.targets.find(t=>t.code===k&&t.module_key===val('module'))?.label||'مقصد غیرمجاز';
+  $('.delays').innerHTML=t?JSON.parse(t.definition).stages.map((s,i)=>field('delay','مرحله '+(i+1)+' · '+esc(dest(s.target))+' · دقیقه ('+Number(s.min)+' تا '+Number(s.max)+')',t.id==r.template?r.alerts[i]?.minutes??s.min:s.min,'number')).join(''):'';
+ };
+ $('.module').onchange=()=>{targets();alerts()};
+ $('.mode').onchange=()=>{if(val('mode')==='contract'){$('.module').value='contracts';targets();alerts()}visible()};
+ $('.template').onchange=alerts;$('.freq').onchange=visible;$('.end').onchange=visible;
+ visible();targets();alerts();
+}
+function payload(){
+ const p={id:editing?.id||0,revision:editing?.revision,targets:all('.targets :checked').map(x=>x.value),delays:all('.delay').map(x=>x.value),
+ template_rev:data.templates.find(t=>t.id==val('template'))?.revision};
+ for(const k of ['title','module','mode','clock','date','days','source','before','freq','template'])p[k]=val(k);
+ p.step=p.freq==='once'?1:val('step');p.count=p.freq!=='once'&&val('end')==='count'?val('count'):0;
+ p.until=p.freq!=='once'&&val('end')==='until'?val('until'):'';
+ if(p.count==='0'||p.count===''||(p.freq!=='once'&&val('end')==='until'&&!p.until))throw Error('پایان تکرار را کامل کنید.');
+ return p;
+}
+function stage(s={}){
+ const div=document.createElement('div');div.className='grid stage';
+ div.innerHTML=select('destination','مقصد مرحله',[['primary','گیرندگان اصلی'],['self','ایجادکننده'],...data.destinations.map(x=>[x.code,x.label])],s.target)+field('min','حداقل دقیقه',s.min||60,'number')+field('max','حداکثر دقیقه',s.max||120,'number')+btn('remove','حذف مرحله');
+ $('.stages').append(div);
+}
+function templates(id=0){
+ const t=data.templates.find(x=>x.id==id),v=t?JSON.parse(t.definition):{};
+ body.innerHTML='<article><h3>الگوهای هشدار</h3><div class="line">'+btn('template','الگوی جدید',0,'primary')+data.templates.map(x=>btn('template',x.title+(+x.enabled?'':' · غیرفعال'),x.id)).join('')+'</div>'+
+ '<p>تغییر نسخه یا غیرفعال‌کردن الگو، هشدارهای وابسته به نسخهٔ قبلی را متوقف می‌کند. برای فعال‌سازی دوباره برنامه را ویرایش کنید.</p><div class="grid">'+field('name','نام الگو',v.name)+
+ select('basis','مبنای محاسبه',[['0','شبانه‌روزی'],['1','ساعت کاری']],v.working?1:0)+select('enabled','وضعیت',[[1,'فعال'],[0,'غیرفعال']],t?.enabled??1)+'</div>'+
+ '<p>هر روز یک بازه مانند 08:00-16:00 یا خط تیره برای تعطیلی. ساعت‌ها به وقت تهران هستند.</p><div class="grid">'+
+ [6,0,1,2,3,4,5].map((n,i)=>field('w'+n,['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'][i],v.week?.[n]??(n===5?'-':'08:00-16:00'))).join('')+
+ '</div><label>استثناهای شمسی · هر خط یک تاریخ برای تعطیلی یا یک تاریخ و بازه برای روز کاری خاص<textarea class="exceptions" rows="3" placeholder="1406/01/01&#10;1406/01/05 09:00-12:00">'+esc(v.exceptions)+'</textarea></label></article>'+
+ '<article><h3>مراحل هشدار</h3><p>فاصله از سررسید به دقیقه است. بازه‌های مراحل را به ترتیب و بدون هم‌پوشانی تعریف کنید.</p><div class="stages"></div><div class="line">'+btn('stage','افزودن مرحله')+btn('store','ذخیره الگو',id,'primary')+'</div></article>';
+ (v.stages||[{}]).forEach(stage);
+}
+body.addEventListener('input',()=>{if($('.out'))$('.out').innerHTML=''});
+root.addEventListener('click',async e=>{
+ const b=e.target.closest('button[data-cmd]');if(!b||busy)return;
+ const {cmd,id}=b.dataset;
+ busy=true;note('');
+ try{
+  if(cmd==='refresh'){await load();return}
+  if(!data)return;
+  if(cmd==='tab'||cmd==='edit'){
+   editing=cmd==='edit'?data.rules.find(x=>x.id==id):null;tab=editing?'new':id;show();return;
+  }
+  if(cmd==='template'){templates(id);return}
+  if(cmd==='stage'){stage();return}
+  if(cmd==='remove'){b.closest('.stage').remove();return}
+  if(cmd==='store'){
+   const t=data.templates.find(x=>x.id==id);
+   const p={id,revision:t?.revision,name:val('name'),week:Array.from({length:7},(_,i)=>val('w'+i)),exceptions:val('exceptions'),
+    working:val('basis')==='1',enabled:val('enabled')==='1',stages:all('.stage').map(el=>Object.fromEntries(['min','max','destination'].map(k=>[k==='destination'?'target':k,el.querySelector('.'+k).value])))};
+   if(t&&!confirm('هشدارهای نسخه قبلی متوقف می‌شوند. ادامه می‌دهید؟'))return;
+   await api('template',p);
+  }else if(cmd==='preview'){
+   const p=payload(),out=await api('preview',p);
+   previewed=JSON.stringify(p);
+   $('.out').innerHTML='<article class="preview"><h3>نوبت‌های پیش رو · '+out.people+' گیرندهٔ اصلی</h3>'+out.times.map(t=>'<div>'+esc(t.label)+(t.adjusted?' · آخرین روز ماه':'')+(t.warnings.length?' · هشدارها '+esc(t.warnings.join('، ')):'')+'</div>').join('')+btn('save','تأیید و ذخیره','','primary')+'</article>';return;
+  }else if(cmd==='save'){
+   const p=payload();if(JSON.stringify(p)!==previewed)throw Error('پیش‌نمایش را دوباره بگیرید.');
+   await api('save',p);tab='mine';editing=null;
+  }else if(cmd==='retry'||cmd==='stop'){
+   if(!confirm(cmd==='retry'?'ممکن است پیام تکراری برسد. ارسال مجدد؟':'پیگیری این ارسال متوقف شود؟'))return;
+   await api('resolve',{id,retry:cmd==='retry'});
+  }else{
+   if(!confirm('همه نوبت‌ها و هشدارهای آیندهٔ این برنامه متوقف شوند؟'))return;
+   await api(cmd,{id,revision:data.rules.find(x=>x.id==id).revision});
+  }
+  await load('تغییرات ثبت شد.');
+ }catch(err){note(err instanceof SyntaxError?'پاسخ سرور نامعتبر است. نشست را بررسی کنید.':err.message,true);$('.notice').scrollIntoView({block:'nearest'})}
+ finally{busy=false}
+});
+load().catch(()=>note('دریافت اطلاعات ناموفق بود. دسترسی و نصب API را بررسی کنید.',true));
+})();
+</script>
+</section>

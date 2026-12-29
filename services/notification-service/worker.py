@@ -7,7 +7,8 @@ import ssl
 import sys
 import time
 import urllib.request
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
+from socket import gaierror
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
@@ -40,15 +41,28 @@ class Rejected(Exception):
     """A permanent rejection must not block later updates."""
 
 
+class RateLimited(Exception):
+    def __init__(self, delay):
+        self.delay = min(86400, max(1, int(delay or 60)))
+
+
 def bale(method, **fields):
     url = "https://tapi.bale.ai/bot" + os.environ["BALE_TOKEN"] + "/" + method
     try:
         result = post(url, json.dumps(fields).encode(), {"Content-Type": "application/json"})
     except HTTPError as error:
+        if error.code == 429:
+            try:
+                delay = json.load(error).get("parameters", {}).get("retry_after")
+            except (ValueError, AttributeError):
+                delay = None
+            raise RateLimited(delay or error.headers.get("Retry-After", "60")) from None
         if error.code in (400, 403):
             raise Rejected() from None
         raise
     if not result.get("ok"):
+        if result.get("error_code") == 429:
+            raise RateLimited((result.get("parameters") or {}).get("retry_after"))
         if result.get("error_code") in (400, 403):
             raise Rejected()
         raise RuntimeError("Bale rejected request")
@@ -90,8 +104,26 @@ def handle(update):
 
 
 def deliver():
-    job = bridge("claim", admin_tests=1)["job"]
+    job = bridge("claim", admin_tests=1, reminders=1)["job"]
     if job:
+        if job.get("kind") == "reminder":
+            result = dict(kind="reminder", version_id=job["version_id"])
+            try:
+                bale("sendMessage", chat_id=job["chat_id"], text=job["text"])
+            except Rejected:
+                bridge("result", state="failed", **result)
+            except RateLimited as exc:
+                bridge("result", state="retry", delay=exc.delay, **result)
+                return exc.delay
+            except URLError as exc:
+                # Retry only failures before a request could reach Bale.
+                if not isinstance(exc.reason, (gaierror, ConnectionRefusedError)):
+                    raise
+                bridge("result", state="retry", delay=30, **result)
+                return 30
+            else:
+                bridge("result", state="sent", **result)
+            return 0
         admin = job.get("kind") == "admin_test"
         message = ("پیام آزمایشی مدیر مرکز اعلان‌های EMCORE برای بررسی ارتباط با بله. نیازی به پاسخ نیست."
                    if admin else "اتصال شما به EMCORE تأیید شد. این پیام آزمایشی است.")
@@ -103,6 +135,8 @@ def deliver():
             state = "sent"
         extra = {"kind": "admin_test"} if admin else {}
         bridge("result", version_id=job["version_id"], state=state, **extra)
+        return 0
+    return 5
 
 
 def main():
@@ -114,10 +148,20 @@ def main():
         return
     cursor = Path(os.environ.get("STATE_DIR", "/state")) / (name + ".offset")
     offset = int(cursor.read_text()) if cursor.exists() else 0
+    resume_at = 0
     while True:
         try:
-            deliver()
-            for item in bale("getUpdates", offset=offset, timeout=5, limit=30):
+            timeout = 5
+            if time.monotonic() >= resume_at:
+                try:
+                    wait = deliver()
+                    if wait == 0:
+                        timeout = 1
+                    elif wait > 5:
+                        resume_at = time.monotonic() + wait
+                except Exception as exc:
+                    logging.warning("Queue unavailable (%s)", type(exc).__name__)
+            for item in bale("getUpdates", offset=offset, timeout=timeout, limit=30):
                 try:
                     handle(item)
                 except Rejected:
