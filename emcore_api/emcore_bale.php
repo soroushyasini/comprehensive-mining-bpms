@@ -93,6 +93,10 @@ function bale_receive($bot)
 
 function bale_service($action,$bot)
 {
+    if ($action==='followup' || ($action==='result' && ($_POST['kind']??'')==='followup')) {
+        require_once __DIR__.'/_followup_bale.php';
+        return $action==='followup'?fu_bale():fu_result();
+    }
     if ($action==='receive') return bale_receive($bot);
     if ($action==='health') {
         bale_query('SELECT version_id FROM emcore_bale_links LIMIT 0');
@@ -110,6 +114,10 @@ function bale_service($action,$bot)
         if (!$row && ($_POST['reminders']??'')==='1') {
             require_once __DIR__.'/_reminder_engine.php';
             $row=rm_tick();
+            if (!$row) {
+                require_once __DIR__.'/_followup_bale.php';
+                $row=fu_claim();
+            }
         }
         return ['job'=>$row];
     }
@@ -129,7 +137,7 @@ function bale_service($action,$bot)
     return [];
 }
 
-$action = emcore_action(['status','start','cancel','disconnect','confirm','receive','health','claim','result']);
+$action = emcore_action(['status','start','cancel','disconnect','confirm','receive','health','claim','result','followup']);
 $bot = (string)getenv('EMCORE_BALE_NAME');
 // Optional Windows pilot configuration outside workflow/public_html.
 $pilotFile = dirname(__DIR__, 2) . '/emcore-bale-private/settings.json';
@@ -140,7 +148,7 @@ if ($bot === '' && is_file($pilotFile)) {
     $bot = $pilot['bot'] ?? '';
 }
 bale_check(preg_match('/^[A-Za-z0-9_]{3,64}$/D',$bot),503);
-$service = in_array($action,['receive','health','claim','result'],true);
+$service = in_array($action,['receive','health','claim','result','followup'],true);
 if ($service) {
     bale_check(in_array($_SERVER['HTTPS'] ?? '', ['on','1'],true),403);
     if ($pilot !== null) {

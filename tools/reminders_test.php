@@ -56,6 +56,7 @@ $db->exec("UPDATE emcore_contract_actions SET status='done'");
 tick_test();
 check_test($db->query("SELECT state FROM emcore_reminders WHERE id=$cid")->fetchColumn()==='done');
 echo "Reminder integration passed\n";
+require __DIR__.'/followups_test.php';
 $race=reminder_test('save',['template'=>0,'freq'=>'once']+$p)['id'];
 $db->exec("UPDATE emcore_reminders SET next_at=UTC_TIMESTAMP() WHERE id=$race");
 file_put_contents('/tmp/race-id',(string)$race);

@@ -35,6 +35,9 @@ function rm_template($p,$uid)
 
 function rm_rule($p,$uid)
 {
+    $work=$p['work']??'off';
+    rm_ok(in_array($work,['off','any','all'],true));
+    $review=$work!=='off' && ($p['review']??'0')==='1';
     $module=emcore_minutes_text($p['module']??null,64,true);
     rm_ok(rm_allowed($uid,['module'=>$module]),'دسترسی به مبدأ ندارید',403);
     $title=emcore_minutes_text($p['title']??null,240,true);
@@ -89,7 +92,7 @@ function rm_rule($p,$uid)
         }
     }
     return compact('title','anchor','module','mode','source','source_date','before','clock','freq','step','count','until',
-        'targets','template','template_rev','calendar','alerts');
+        'targets','template','template_rev','calendar','alerts','work','review');
 }
 
 function rm_save($p,$uid,$preview)
@@ -176,7 +179,7 @@ function rm_list($uid)
     return compact('admin','manage','can','modules','targets','destinations','templates','rules','jobs','inbox','sources','today');
 }
 
-$action=emcore_action(['list','save','preview','cancel','done','template','resolve']);
+$action=emcore_action(['list','save','preview','cancel','done','template','resolve','tasks','timeline','act','download']);
 $uid=emcore_require_permission('reminders','read')['USR_UID'];
 rm_ok(rm_permission($uid,'reminders'),'مرکز یادآوری غیرفعال است',403);
 $db=emcore_db();
@@ -186,9 +189,13 @@ try {
     if ($action==='list') $out=rm_list($uid);
     else {
         emcore_require_csrf();
-        $p=json_decode(emcore_string('payload',true,30000),true);
+        $p=json_decode(emcore_string('payload',true,$action==='act'?1450000:30000),true);
         rm_ok(is_array($p));
-        if ($action==='template') rm_template($p,$uid);
+        if ($action==='tasks') $out=fu_list($uid,rm_num($p['before']??PHP_INT_MAX,PHP_INT_MAX,1));
+        elseif ($action==='timeline') $out=fu_view(fu_task(rm_num($p['id'],PHP_INT_MAX,1)),$uid);
+        elseif ($action==='act') $out=fu_act($uid,$p,'panel',emcore_minutes_request_id());
+        elseif ($action==='download') $out=fu_download(fu_task(rm_num($p['id'],PHP_INT_MAX,1)),$uid,rm_num($p['event'],PHP_INT_MAX,1),'panel');
+        elseif ($action==='template') rm_template($p,$uid);
         elseif ($action==='resolve') {
             rm_ok(rm_permission($uid,'notification_admin') && rm_permission($uid,'notification_admin','update'),'دسترسی ندارید',403);
             $id=rm_num($p['id'],PHP_INT_MAX,1);

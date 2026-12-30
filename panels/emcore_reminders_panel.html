@@ -49,6 +49,9 @@
 #em-rm :is(td,th){border:0;border-bottom:1px solid #dae7e2;padding:10px;text-align:right}
 #em-rm th{position:sticky;top:0;background:#e8f2ef}
 #em-rm .preview{border-right:4px solid #d0a252;background:#fcf8ed;padding:12px}
+#em-rm .event{padding:10px 14px;border-right:3px solid #97c93d;margin:9px 0;background:#f5f8f6;white-space:pre-wrap}
+#em-rm .event small{display:block;color:#546861}
+#em-rm .work-note{direction:rtl;width:100%}
 </style>
 <header><h2>مرکز یادآوری‌ها</h2><button type="button" data-cmd="refresh">تازه‌سازی</button></header>
 <nav aria-label="یادآوری‌ها"></nav><div class="notice" role="status">در حال دریافت اطلاعات…</div><div class="body"></div>
@@ -175,11 +178,12 @@ async function load(msg=''){
 }
 function show(){
  for(const picker of pickers.splice(0))picker.destroy();
- const tabs=[['mine','یادآوری‌های من'],['inbox','دریافتی‌ها'],['queue',data.admin?'صف سازمان':'وضعیت ارسال']];
+ const tabs=[['mine','یادآوری‌های من'],['tasks','پیگیری کارها'],['inbox','دریافتی‌ها'],['queue',data.admin?'صف سازمان':'وضعیت ارسال']];
  if(+data.can.can_create)tabs.unshift(['new','＋ یادآوری جدید']);
  if(data.manage)tabs.push(['templates','الگو و تقویم کاری']);
  $('nav').innerHTML=tabs.map(([id,label])=>btn('tab',label,id,tab===id?'primary':'')).join('');
  if(tab==='new')return editor();
+ if(tab==='tasks'){body.innerHTML='<p>در حال دریافت کارها…</p>';refreshTasks().catch(err=>note(err.message,true));return}
  if(tab==='templates')return templates();
  if(tab==='mine'){
   body.innerHTML='<article><h3>برنامه‌های من</h3><p>زمان‌ها به وقت تهران هستند. «انجام شد» تکرار و هشدارهای آیندهٔ این برنامه را متوقف می‌کند.</p>'+
@@ -202,6 +206,8 @@ function editor(){
  pickerField('date','تاریخ شمسی',r.anchor?fa(r.anchor*1000,false):data.today)+field('days','روز از امروز',1,'number')+
  select('source','پیگیری باز قرارداد',data.sources.map(s=>[s.id,s.due_fa+' · '+s.title]),r.source)+field('before','چند روز پیش از موعد',r.before||0,'number')+'</div>'+
  '<h3>گیرندگان</h3><div class="checks targets"></div><div class="grid">'+
+ select('work','پیگیری هر نوبت',[['any','انجام یک نفر کافی است'],['all','انجام همه لازم است'],['off','فقط اعلان']],r.work||(editing?'off':'any'))+
+ select('review','تأیید نتیجه',[['0','پایان مستقیم'],['1','با تأیید درخواست‌کننده']],r.review?'1':'0')+
  select('freq','تکرار',[['once','یک‌بار'],['day','روزانه'],['week','هفتگی'],['month','ماهانه شمسی'],['year','سالانه شمسی']],r.freq)+
  field('step','فاصلهٔ تکرار',r.step||1,'number')+
  select('end','پایان تکرار',[['open','تا اعلام انجام یا لغو'],['count','تعداد نوبت'],['until','تاریخ پایان']],r.count?'count':r.until?'until':'open')+
@@ -224,12 +230,13 @@ function editor(){
  $('.module').onchange=()=>{targets();alerts()};
  $('.mode').onchange=()=>{if(val('mode')==='contract'){$('.module').value='contracts';targets();alerts()}visible()};
  $('.template').onchange=alerts;$('.freq').onchange=visible;$('.end').onchange=visible;
- visible();targets();alerts();
+ $('.work').onchange=()=>$('.review').parentNode.hidden=val('work')==='off';
+ $('.work').onchange();visible();targets();alerts();
 }
 function payload(){
  const p={id:editing?.id||0,revision:editing?.revision,targets:all('.targets :checked').map(x=>x.value),delays:all('.delay').map(x=>x.value),
  template_rev:data.templates.find(t=>t.id==val('template'))?.revision};
- for(const k of ['title','module','mode','clock','date','days','source','before','freq','template'])p[k]=val(k);
+ for(const k of ['title','module','mode','clock','date','days','source','before','freq','template','work','review'])p[k]=val(k);
  p.step=p.freq==='once'?1:val('step');p.count=p.freq!=='once'&&val('end')==='count'?val('count'):0;
  p.until=p.freq!=='once'&&val('end')==='until'?val('until'):'';
  for(const k of ['clock','date','until'])p[k]=ui.latinDigits(p[k]);
@@ -252,15 +259,93 @@ function templates(id=0){
  '<article><h3>مراحل هشدار</h3><p>فاصله از سررسید به دقیقه است. بازه‌های مراحل را به ترتیب و بدون هم‌پوشانی تعریف کنید.</p><div class="stages"></div><div class="line">'+btn('stage','افزودن مرحله')+btn('store','ذخیره الگو',id,'primary')+'</div></article>';
  (v.stages||[{}]).forEach(stage);
 }
+const statuses={assigned:'واگذار شده',seen:'مشاهده شده',start:'در حال پیگیری',finished:'انجام شده',moved:'منتقل شده',lost:'نیازمند جایگزین'};
+const levels={internal:'داخلی',normal:'عادی',secret:'محرمانه'};
+let currentTask=null,view=null,before=null,generation=0;
+async function refreshTasks(force=false){
+ const version=++generation;
+ const item=currentTask;
+ const d=await api(item?'timeline':'tasks',item?{id:item}:{before});
+ if(version!==generation||tab!=='tasks'||item!==currentTask)return;
+ if(!item){
+  body.innerHTML='<article><h3>کارهای من و ارجاع‌های من</h3><p>برای هر نوبت یک کار مستقل ثبت می‌شود. مشاهده با زدن دکمه ثبت می‌شود.</p>'+
+   table(['کار','موعد تهران','وضعیت',''],d.rows.map(r=>['#'+r.id+' · '+esc(r.title)+(r.parent?' · فرعی':''),
+   local(r.due),esc(r.state),btn('openTask','مشاهده سابقه',r.id,'primary')]))+
+   (before?btn('page','جدیدترین'):'')+(d.before?btn('page','قدیمی‌تر',d.before):'')+'</article>';return;
+ }
+ const history='<h3>'+esc(d.title)+' · '+esc(d.state)+'</h3><p>کار #'+d.id+' · درخواست‌کننده '+esc(d.owner)+' · '+
+  (d.mode==='any'?'انجام یک نفر کافی است':'انجام همه لازم است')+'</p>'+
+  d.people.map(p=>esc(p.name)+' · '+esc(statuses[p.status])).join(' | ');
+ const events=d.events.map(e=>'<div class="event"><strong>'+esc(e.person)+' · '+esc(e.label)+'</strong><small>'+
+  local(e.stamp)+' · دور '+e.round_no+' · '+({panel:'پنل',bale:'بله',system:'سامانه'})[e.channel]+'</small>'+esc(e.note)+
+  (e.download?btn('download','دریافت سند '+levels[e.level],e.id):'')+'</div>').join('');
+ if(!force&&$('.summary')&&view?.id===d.id){
+  $('.summary').innerHTML=history;$('.events').innerHTML=events;
+  if(d.rev!==view.rev||JSON.stringify(view.options)!==JSON.stringify(d.options)){
+   $('.actions').innerHTML='<p>وضعیت کار تغییر کرد. پیش از اقدام دوباره بررسی کنید.</p>'+btn('openTask','به‌روزرسانی اقدامات',d.id);
+  }
+  return;
+ }
+ view=d;
+ body.innerHTML='<article>'+btn('page','بازگشت به کارها')+'<div class="summary">'+history+'</div><div class="actions"><div class="line">'+
+  Object.keys(d.options).map(k=>btn('chooseAction',d.labels[k],k,k==='finish'?'primary':'')).join('')+
+  '</div><div class="compose"></div></div></article><article><h3>سوابق · زمان تهران</h3><div class="events">'+events+'</div></article>';
+}
+function compose(op){
+ requestId=ui.requestId();
+ const choices=Object.entries(view.options[op]);
+ $('.compose').innerHTML='<h3>'+esc(view.labels[op])+'</h3>'+
+  (choices.length?select('dest','مقصد',[['','انتخاب کنید'],...choices],''):'')+
+  (op==='file'?select('level','سطح سند',Object.entries(levels),'internal')+'<p>فقط سند عادی در بله قابل دریافت است. PDF، PNG یا JPG حداکثر یک مگابایت.</p><input class="doc" type="file" accept=".pdf,.png,.jpg,.jpeg">':'')+
+  '<label>توضیح '+(['comment','return'].includes(op)?'الزامی':'اختیاری')+'<textarea class="work-note" maxlength="1200" rows="2"></textarea></label>'+
+  '<p>متن توضیح در بله نیز قابل مشاهده است.</p>'+btn('submitAction','ثبت '+view.labels[op],op,'primary')+' '+btn('dismissAction','انصراف');
+}
+async function submitAction(op){
+ const payload={id:view.id,rev:view.rev,verb:op,note:val('work-note')};
+ if($('.dest')){payload.target=val('dest');if(!payload.target)throw Error('مقصد را انتخاب کنید.')}
+ if(op==='file'){
+  const file=$('.doc').files[0];
+  if(!file||file.size>1048576||!file.size)throw Error('فایل تا یک مگابایت انتخاب کنید.');
+  payload.level=val('level');payload.ext=file.name.split('.').pop().toLowerCase().replace(/^jpeg$/,'jpg');
+  payload.attachment=await new Promise((ok,fail)=>{
+   const reader=new FileReader();reader.onerror=()=>fail(Error('فایل خوانده نشد.'));
+   reader.onload=()=>ok(reader.result.split(',')[1]);reader.readAsDataURL(file);
+  });
+ }
+ await api('act',payload);note('اقدام ثبت شد.');await refreshTasks(true);
+}
+async function downloadFile(event){
+ const file=await api('download',{id:view.id,event});
+ const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(file.attachment),c=>c.charCodeAt(0))],{type:'application/octet-stream'}));
+ const a=document.createElement('a');a.href=url;a.download='EMCORE-'+event+'.'+file.ext;a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+function pollTasks(){
+ if(!root.isConnected){clearInterval(timer);document.removeEventListener('visibilitychange',pollTasks);return}
+ if(tab==='tasks'&&!busy&&!document.hidden)refreshTasks().catch(err=>{
+  if(tab==='tasks'){body.innerHTML='';view=null;note(err.message,true)}
+ });
+}
+const timer=setInterval(pollTasks,12000);
+document.addEventListener('visibilitychange',pollTasks);
 body.addEventListener('input',()=>{if($('.out'))$('.out').innerHTML=''});
 root.addEventListener('click',async e=>{
  const b=e.target.closest('button[data-cmd]');if(!b||busy)return;
  const {cmd,id}=b.dataset;
  busy=true;note('');
  try{
+  if(cmd==='openTask'||cmd==='page'){
+   currentTask=cmd==='openTask'?id:null;before=cmd==='page'&&id?id:null;
+   await refreshTasks(true);return;
+  }
+  if(cmd==='chooseAction'){compose(id);return}
+  if(cmd==='submitAction'){await submitAction(id);return}
+  if(cmd==='dismissAction'){$('.compose').innerHTML='';return}
+  if(cmd==='download'){await downloadFile(id);return}
   if(cmd==='refresh'){await load();return}
   if(!data)return;
   if(cmd==='tab'||cmd==='edit'){
+   currentTask=null;before=null;view=null;generation++;
    editing=cmd==='edit'?data.rules.find(x=>x.id==id):null;tab=editing?'new':id;show();return;
   }
   if(cmd==='template'){templates(id);return}

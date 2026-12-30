@@ -6,6 +6,28 @@ import worker
 class BotTests(unittest.TestCase):
     @patch("worker.bale")
     @patch("worker.bridge")
+    def test_followup(self, api, bale):
+        msg = {"chat": {"type": "private", "id": 13}, "message_id": 45}
+        user = {"id": 99}
+        api.return_value = {"text": "OK"}
+        worker.handle({"callback_query": {"from": user, "message": msg,
+                       "id": "test", "data": "fu:" + "a"*24}})
+        self.assertEqual(api.call_args.kwargs["bale_id"], 99)
+        bale.assert_called_with("editMessageText", chat_id=13, message_id=45, text="OK")
+        worker.handle({"message": {**msg, "from": user, "text": "#" + "a"*24 + " یادداشت"}})
+        self.assertEqual(api.call_args.kwargs["note"], "یادداشت")
+        self.assertEqual(api.call_args.kwargs["kind"], "note")
+
+    @patch("worker.bale")
+    @patch("worker.bridge")
+    def test_no_download_without_authorization(self, api, bale):
+        api.return_value = {"text": "closed"}
+        worker.handle({"message": {"chat": {"type": "private", "id": 3},
+                       "from": {"id": 2}, "document": {"file_id": "unused"}, "caption": "#" + "a"*24}})
+        bale.assert_called_once_with("sendMessage", chat_id=3, text="closed")
+
+    @patch("worker.bale")
+    @patch("worker.bridge")
     def test_roundtrip(self, api, bale):
         msg = {"chat": {"type": "private", "id": 123}, "from": {"id": 99},
                "text": "/start " + "a"*48}

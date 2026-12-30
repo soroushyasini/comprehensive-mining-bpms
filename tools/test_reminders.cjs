@@ -21,7 +21,9 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    const post=Object.fromEntries(new URLSearchParams(r.request().postData()));
    const p=JSON.parse(post.payload);calls.push({action:post.action,p});
    if(post.action==='save')data.rules=[{id:1,title:p.title,state:'active',revision:1,next_at:'2026-12-30 04:30:00'}];
-   const out=post.action==='preview'?{people:2,times:[{label:'1405/10/09 08:00',warnings:[]}]}:data;
+   const out=post.action==='tasks'?{rows:[{id:7,title:'کار',state:'باز'}]}:
+    post.action==='timeline'?{id:7,rev:1,owner:'آزمایش',people:[],events:[],labels:{finish:'انجام شد'},options:{finish:[]}}:
+    post.action==='preview'?{people:2,times:[{label:'1405/10/09 08:00',warnings:[]}]}:data;
    return r.fulfill({json:{success:true,csrf_token:'token',data:out}});
   });
   await page.goto('https://fixture.invalid/');
@@ -56,6 +58,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   const saved=calls.find(x=>x.action==='save').p;
   assert.deepEqual(saved.targets,['self','group:1']);
   assert.equal(saved.step,'2');
+  assert.equal(saved.work,'any');
+  await page.click('[data-id=tasks]');
+  await click('openTask');
+  await click('chooseAction');
+  await page.fill('.work-note','آزمون');
+  await click('submitAction');
+  await page.waitForSelector('.compose:empty',{state:'attached'});
+  assert.equal(calls.find(x=>x.action==='act').p.note,'آزمون');
   assert.equal(saved.clock,'17:37');
   assert.equal(saved.date,'1405/10/09');
   assert.equal(saved.until,'1405/10/21');

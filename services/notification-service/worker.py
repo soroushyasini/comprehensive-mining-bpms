@@ -1,5 +1,7 @@
 """Private-chat enrolment. One polling worker per dedicated bot."""
+import base64
 import json
+import secrets
 import logging
 import os
 import re
@@ -69,6 +71,68 @@ def bale(method, **fields):
     return result["result"]
 
 
+def send_file(chat, result):
+    ext = result["ext"]
+    if ext not in ("pdf", "jpg", "png"):
+        raise Rejected()
+    boundary = secrets.token_hex(24)
+    body = (f'--{boundary}\r\nContent-Disposition: form-data; name="chat_id"\r\n\r\n{chat}\r\n'
+            f'--{boundary}\r\nContent-Disposition: form-data; name="document"; filename="EMCORE.{ext}"\r\n'
+            'Content-Type: application/octet-stream\r\n\r\n').encode()
+    body += base64.b64decode(result["attachment"], validate=True) + f'\r\n--{boundary}--\r\n'.encode()
+    url = "https://tapi.bale.ai/bot" + os.environ["BALE_TOKEN"] + "/sendDocument"
+    if not post(url, body, {"Content-Type": "multipart/form-data; boundary=" + boundary}).get("ok"):
+        raise Rejected()
+
+
+def fetch_file(document):
+    path = bale("getFile", file_id=document["file_id"])["file_path"]
+    if not re.fullmatch(r"[a-zA-Z0-9_./-]+", path) or ".." in path:
+        raise Rejected()
+    url = "https://tapi.bale.ai/file/bot" + os.environ["BALE_TOKEN"] + "/" + path
+    with urllib.request.build_opener(NoRedirect()).open(url, timeout=30) as response:
+        raw = response.read(1048577)
+    if len(raw) > 1048576:
+        raise Rejected()
+    return base64.b64encode(raw).decode()
+
+
+def followup(cb, msg, user, match):
+    chat = msg["chat"]["id"]
+    doc = msg.get("document") if not cb else None
+    args = dict(token=match[1], chat_id=chat, bale_id=user["id"],
+                kind="click" if cb else "file" if doc else "note", note=match[2] or "")
+    if cb:
+        try:
+            bale("answerCallbackQuery", callback_query_id=cb["id"])
+        except Exception:
+            logging.warning("Follow-up acknowledgement unavailable")
+    try:
+        result = bridge("followup", **args)
+        if result.get("upload") and doc:
+            ext = doc.get("file_name", "").lower().split(".")[-1]
+            if ext not in ("pdf", "png", "jpg", "jpeg") or doc.get("file_size", 0) > 1048576:
+                raise Rejected()
+            result = bridge("followup", **args, ext="jpg" if ext == "jpeg" else ext,
+                            attachment=fetch_file(doc))
+        if "attachment" in result:
+            send_file(chat, result)
+            return
+        if cb and msg.get("message_id"):
+            try:
+                bale("editMessageText", chat_id=chat, message_id=msg["message_id"], **result)
+                return
+            except Rejected:
+                pass
+        bale("sendMessage", chat_id=chat, **result)
+    except HTTPError as exc:
+        if exc.code not in (400, 403, 404, 409, 413, 422):
+            raise
+        bale("sendMessage", chat_id=chat, text="درخواست پذیرفته نشد. دسترسی، اعتبار دکمه و نوع فایل را در پنل بررسی کنید.")
+    except Rejected:
+        bale("sendMessage", chat_id=chat, text="ارسال ناموفق بود. وضعیت کار را در پنل بررسی کنید.")
+
+
 def handle(update):
     cb = update.get("callback_query") or {}
     msg = cb.get("message") or update.get("message") or {}
@@ -76,6 +140,10 @@ def handle(update):
     user = cb.get("from") or msg.get("from") or {}
     if chat.get("type") != "private" or not user.get("id") or user.get("is_bot"):
         return
+    content = cb.get("data", "") if cb else msg.get("text") or msg.get("caption") or ""
+    match = re.fullmatch((r"fu:" if cb else "#") + r"([a-f0-9]{24})(?:\s+(.*))?", content.strip(), re.S)
+    if match:
+        return followup(cb, msg, user, match)
     if not cb and not msg.get("text", "").startswith("/start "):
         if msg.get("text") == "/start":
             bale("sendMessage", chat_id=chat["id"], text="از پنل اتصال بله در سامانه شرکت، لینک اختصاصی را باز کنید.")
@@ -106,10 +174,11 @@ def handle(update):
 def deliver():
     job = bridge("claim", admin_tests=1, reminders=1)["job"]
     if job:
-        if job.get("kind") == "reminder":
-            result = dict(kind="reminder", version_id=job["version_id"])
+        if job.get("kind") in ("reminder", "followup"):
+            result = dict(kind=job["kind"], version_id=job["version_id"])
             try:
-                bale("sendMessage", chat_id=job["chat_id"], text=job["text"])
+                markup = {"reply_markup": job["reply_markup"]} if "reply_markup" in job else {}
+                bale("sendMessage", chat_id=job["chat_id"], text=job["text"], **markup)
             except Rejected:
                 bridge("result", state="failed", **result)
             except RateLimited as exc:

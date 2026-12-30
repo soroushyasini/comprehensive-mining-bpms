@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__.'/_notification_policy.php';
 require_once __DIR__.'/_reminder_clock.php';
+require_once __DIR__.'/_followups.php';
 
 function rm_permission($uid,$module,$cap='read')
 {
@@ -46,6 +47,7 @@ function rm_generate($row,$r,$at)
     nt_query('INSERT INTO emcore_reminder_occurrences(reminder_id,revision,seq_no,due_at,title) VALUES(?,?,?,?,?)',
         $row['id'],$row['revision'],$row['next_no'],rm_utc($at),$row['title']);
     $oid=emcore_db()->lastInsertId();
+    if (($r['work']??'off')!=='off') fu_create($oid,$row['owner_uid'],$r,rm_people($row['owner_uid'],$r,0));
     $base=$r['source']?rm_anchor($r['source_date'],$r['clock'],0):$at;
     $stages=[$at];
     foreach ($r['alerts'] as $alert) $stages[]=rm_delay($base,$alert['minutes'],$r['calendar']);
@@ -86,15 +88,18 @@ function rm_tick()
         }
     }
     $jobs=nt_query("SELECT d.*,o.title,o.due_at,o.closed_at,r.owner_uid,r.rule_json,r.state AS rule_state,r.template_id,
-        l.chat_id FROM emcore_reminder_deliveries d JOIN emcore_reminder_occurrences o ON d.occurrence_id=o.id
+        l.chat_id,l.version_id,f.id AS task_id FROM emcore_reminder_deliveries d JOIN emcore_reminder_occurrences o ON d.occurrence_id=o.id
+        LEFT JOIN emcore_followups f ON f.occurrence_id=o.id AND f.parent_id IS NULL
         JOIN emcore_reminders r ON r.id=o.reminder_id LEFT JOIN emcore_bale_links l ON l.usr_uid=d.usr_uid
-        WHERE d.state='pending' AND d.available_at<=UTC_TIMESTAMP() ORDER BY d.available_at,d.id LIMIT 30 FOR UPDATE")->fetchAll();
+        WHERE d.state='pending' AND d.available_at<=UTC_TIMESTAMP() AND (f.state IS NULL OR f.state<>'review') ORDER BY d.available_at,d.id LIMIT 30 FOR UPDATE")->fetchAll();
     foreach ($jobs as $job) {
         $r=json_decode($job['rule_json'],true);
         $ok=$job['rule_state']==='active' && !$job['closed_at'] && rm_allowed($job['owner_uid'],$r)
             && in_array($job['usr_uid'],rm_people($job['owner_uid'],$r,$job['stage']),true)
             && (!$job['stage'] || nt_query('SELECT enabled FROM emcore_reminder_templates WHERE id=? AND revision=?',
                 $job['template_id'],$r['template_rev'])->fetchColumn());
+        $task=$job['task_id']?fu_task($job['task_id'],true):null;
+        if ($task && !$job['stage'] && !fu_member($task,$job['usr_uid'])) $ok=false;
         if (!$ok || !$job['chat_id']) {
             nt_query("UPDATE emcore_reminder_deliveries SET state=?,updated_at=UTC_TIMESTAMP() WHERE id=?",
                 $ok?'internal':'cancelled',$job['id']);
@@ -105,7 +110,13 @@ function rm_tick()
         nt_query("INSERT INTO emcore_reminder_attempts(token,delivery_id,started_at,result) VALUES(?,?,UTC_TIMESTAMP(),'unknown')",$token,$job['id']);
         $local=rm_local(strtotime($job['scheduled_at'].' UTC'));
         $text=($job['stage']?'هشدار تأخیر':'یادآوری').' · EMCORE'."\n".$job['title']."\n".rm_jalali($local).' '.$local->format('H:i');
-        return ['kind'=>'reminder','version_id'=>$token,'chat_id'=>$job['chat_id'],'text'=>$text];
+        $result=['kind'=>'reminder','version_id'=>$token,'chat_id'=>$job['chat_id'],'text'=>$text];
+        if ($task && fu_access($task,$job['usr_uid'])) {
+            require_once __DIR__.'/_followup_bale.php';
+            $result['reply_markup']=fu_keys($task,$job['usr_uid'],$job['version_id']);
+            $result['text'].="\n".'کار #'.$task['id'].' · '.fu_name($task['owner_uid']);
+        }
+        return $result;
     }
     return false;
 }
