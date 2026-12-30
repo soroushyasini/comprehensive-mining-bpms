@@ -1,4 +1,6 @@
 <section id="em-rm" lang="fa" dir="rtl">
+<link rel="stylesheet" href="/emcore_assets/emcore-ui.css">
+<script src="/emcore_assets/emcore-ui.js"></script>
 <style>
 #em-rm{background:#f2f6f5;padding:clamp(10px,2vw,26px);font:15px/1.9 Vazirmatn,Tahoma,sans-serif;color:#173c36;border-radius:16px}
 #em-rm *{box-sizing:border-box}
@@ -20,7 +22,27 @@
 #em-rm .checks label{display:flex;align-items:center}
 #em-rm input[type=checkbox]{accent-color:#076453;width:17px;height:17px}
 #em-rm [hidden]{display:none!important}
-#em-rm input[type=number],#em-rm input[type=time],#em-rm textarea{direction:ltr}
+#em-rm input[type=number],#em-rm textarea{direction:ltr}
+#em-rm .rm-field{display:grid;gap:4px;min-width:0;padding:0;background:transparent;isolation:auto;font:inherit;color:inherit}
+#em-rm .rm-field input{direction:ltr;text-align:center;cursor:pointer;font-variant-numeric:tabular-nums}
+#em-rm .rm-field .ec-calendar{inset-inline:auto;left:var(--offset,0);font:14px/1.8 EmcoreVazirmatn,Tahoma,sans-serif}
+#em-rm .rm-field button{padding:4px 7px;font-size:13px;border-radius:6px;color:var(--ec-ink);border-color:var(--ec-line)}
+#em-rm .ec-calendar-week button{padding:0;border-color:transparent}
+#em-rm .ec-calendar-head button{font-size:11px;padding:4px}
+#em-rm .rm-field button:is(:hover,[aria-current=date]){border-color:var(--ec-primary-dark)}
+#em-rm .rm-field button:is([aria-selected=true],[aria-pressed=true],.accept){background:var(--ec-primary-light);border-color:var(--ec-primary-dark);color:#243610}
+#em-rm .rm-clock{width:min(318px,94vw);max-height:92vh;overflow:auto;padding:16px;border:1px solid var(--ec-mid);border-radius:12px;color:var(--ec-ink);background:white;box-shadow:0 8px 24px #0002;font:14px/1.8 EmcoreVazirmatn,Tahoma,sans-serif;margin:auto}
+#em-rm .rm-clock::backdrop{background:#15281f55}
+#em-rm .rm-clock .readout{display:flex;align-items:center;justify-content:center;gap:8px;margin:10px 0;font-size:24px}
+#em-rm .readout button{font-size:24px;line-height:1.4;width:72px}
+#em-rm .dial{width:100%;aspect-ratio:1;position:relative;background:var(--ec-bg);border-radius:50%;touch-action:none;user-select:none;cursor:pointer;margin:12px auto 16px}
+#em-rm .dial span{position:absolute;transform:translate(-50%,-50%);pointer-events:none;display:grid;place-items:center;width:12%;aspect-ratio:1;border-radius:50%;font-size:16px;line-height:1}
+#em-rm .dial .inner{font-size:14px;color:#516b45;background:var(--ec-bg)}
+#em-rm .dial .tick{width:3px;background:var(--ec-mid)}
+#em-rm .dial .chosen{background:var(--ec-primary-light);color:#243610;box-shadow:0 0 0 1px var(--ec-primary-dark)}
+#em-rm .dial .tick.chosen{width:9px}
+#em-rm .dial:before{content:"";position:absolute;left:50%;top:50%;width:var(--length);height:2px;background:var(--ec-primary-dark);transform-origin:left center;transform:rotate(var(--angle))}
+#em-rm .dial:after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:10px;height:10px;border-radius:50%;background:var(--ec-primary-dark)}
 #em-rm .notice{color:#065941;min-height:12px}
 #em-rm .scroll{overflow:auto;max-height:540px}
 #em-rm table{width:100%;border-collapse:collapse;white-space:nowrap;font:inherit}
@@ -44,8 +66,101 @@ const select=(key,label,list,value)=>'<label>'+label+'<select class="'+key+'">'+
 const table=(heads,rows)=>'<div class="scroll"><table><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
  rows.map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+(rows.length?'':'<p>هنوز موردی ثبت نشده است.</p>')+'</div>';
 const val=k=>$('.'+k).value.trim();
-const fa=(s,time=true)=>s?new Date(s).toLocaleString('fa-IR-u-nu-latn',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit',...(time?{hour:'2-digit',minute:'2-digit'}:{})}).replace(/\u200e/g,''):'—';
+const ui=window.EmcoreUI;
+const pad=n=>String(n).padStart(2,'0');
+const tehran=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+function fa(s,time=true){
+ const t=Object.fromEntries(tehran.formatToParts(new Date(s)).map(p=>[p.type,p.value]));
+ return ui.todayFromGregorian([t.year,t.month,t.day].join('-'))+(time?' · '+ui.persianDigits(t.hour+':'+t.minute):'');
+}
 const local=s=>s?fa(s.replace(' ','T')+'Z'):'—';
+const pickers=[];
+function pickerField(key,label,value){
+ return '<div class="emcore-ui rm-field"><label for="rm-'+key+'">'+label+'</label><div class="ec-date-field">'+
+  '<input autocomplete="off" id="rm-'+key+'" class="'+key+'" value="'+esc(ui.persianDigits(value))+'" '+
+  (key==='clock'?'readonly aria-haspopup="dialog"':'maxlength="10" inputmode="numeric" placeholder="۱۴۰۵/۰۱/۰۱"')+'></div></div>';
+}
+function initPickers(){
+ for(const field of all('.date,.until')){
+  const host=field.parentNode;
+  const picker=new ui.DatePicker(field,{today:()=>fa(Date.now(),false)});
+  pickers.push(picker);
+  const trigger=host.querySelector('.ec-date-trigger'),panel=host.querySelector('.ec-calendar');
+  window.jQuery(field).on('change',()=>field.dispatchEvent(new Event('input',{bubbles:true})));
+  field.onclick=()=>{if(panel.hidden)trigger.click()};
+  trigger.addEventListener('click',()=>{
+   if(panel.hidden)return;
+   for(const other of pickers)if(other!==picker)other.close();
+   const x=host.getBoundingClientRect().left;
+   panel.style.setProperty('--offset',Math.max(8-x,Math.min(0,document.documentElement.clientWidth-8-panel.offsetWidth-x))+'px');
+   panel.scrollIntoView({block:'nearest'});
+  });
+ }
+ const input=$('.clock'),host=input.parentNode;
+ host.insertAdjacentHTML('beforeend','<button type="button" class="ec-btn" aria-haspopup="dialog">ساعت</button>'+
+  '<dialog class="rm-clock" aria-label="انتخاب ساعت تهران"><div class="ec-calendar-head"><strong>ساعت تهران</strong><span class="hint"></span></div>'+
+  '<div class="readout" dir="ltr"><button type="button" aria-label="ساعت"></button>:<button type="button" aria-label="دقیقه"></button></div>'+
+  '<div class="dial" role="slider" tabindex="0" aria-valuemin="0"></div>'+
+  '<div class="ec-calendar-head"><button type="button" class="accept">تأیید ساعت</button><button type="button" class="dismiss">انصراف</button></div></dialog>');
+ const dialog=$('.rm-clock'),dial=$('.dial'),parts=all('.readout button');
+ let values,part,drag;
+ function render(){
+  const v=values[part],angle=part?6:30;
+  const radius=n=>!part&&n>=12?27:42;
+  parts.forEach((b,i)=>{b.textContent=ui.persianDigits(pad(values[i]));b.setAttribute('aria-pressed',i===part)});
+  $('.hint').textContent=part?'دقیقه را انتخاب کنید':'ساعت را انتخاب کنید';
+  dial.setAttribute('aria-label',part?'دقیقه':'ساعت');
+  dial.setAttribute('aria-valuemax',part?59:23);
+  dial.setAttribute('aria-valuenow',v);
+  dial.style.setProperty('--length',radius(v)+'%');
+  dial.style.setProperty('--angle',(angle*v-90)+'deg');
+  let html='';
+  for(let n=0;n<(part?60:24);n++){
+   const a=n*angle*Math.PI/180,r=radius(n),tick=part&&n%5!==0;
+   const cls=(tick?'tick':r===27&&n!==v?'inner':'')+(n===v?' chosen':'');
+   html+='<span aria-hidden="true" class="'+cls+'" style="left:'+(50+r*Math.sin(a))+'%;top:'+(50-r*Math.cos(a))+'%">'+
+    (tick?'':ui.persianDigits(pad(n)))+'</span>';
+  }
+  dial.innerHTML=html;
+ }
+ function changePart(i){part=i;render();dial.focus()}
+ function open(){
+  pickers.forEach(p=>p.close());
+  values=ui.latinDigits(input.value).split(':').map(Number);
+  dialog.showModal();changePart(0);
+ }
+ input.onclick=host.querySelector('button').onclick=open;
+ input.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();open()}};
+ parts.forEach((b,i)=>b.onclick=()=>changePart(i));
+ function selectAt(e){
+  const box=dial.getBoundingClientRect(),x=e.clientX-box.left-box.width/2,y=e.clientY-box.top-box.height/2;
+  const distance=Math.hypot(x,y)/box.width;
+  if(distance<.12)return false;
+  const count=part?60:12;
+  values[part]=(Math.round(Math.atan2(x,-y)*count/(2*Math.PI))+count)%count+(!part&&distance<.345?12:0);
+  render();return true;
+ }
+ dial.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0)return;
+  drag=e.pointerId;dial.setPointerCapture(drag);selectAt(e);
+ };
+ dial.onpointermove=e=>{if(e.pointerId===drag)selectAt(e)};
+ dial.onlostpointercapture=()=>{drag=null};
+ dial.onpointerup=e=>{if(e.pointerId===drag&&selectAt(e)&&!part)changePart(1)};
+ dial.onkeydown=e=>{
+  const count=part?60:24,step={ArrowRight:1,ArrowUp:1,ArrowDown:-1,ArrowLeft:-1,PageUp:5,PageDown:-5}[e.key];
+  if(step)values[part]=(values[part]+step+count)%count;
+  else if(e.key==='Home'||e.key==='End')values[part]=e.key==='Home'?0:count-1;
+  else if(e.key==='Enter'||e.key===' '){e.preventDefault();if(part)$('.accept').click();else changePart(1);return}
+  else return;
+  e.preventDefault();render();
+ };
+ $('.dismiss').onclick=()=>dialog.close();
+ $('.accept').onclick=()=>{
+  input.value=ui.persianDigits(values.map(pad).join(':'));
+  input.dispatchEvent(new Event('input',{bubbles:true}));dialog.close();
+ };
+}
 const format={active:'فعال',done:'انجام شد',cancel:'لغو شد',blocked:'متوقف',internal:'فقط داخلی',pending:'در صف',cancelled:'لغو شد',failed:'ناموفق',sent:'ارسال موفق',unknown:'نامشخص'};
 let data,csrf,busy=false,tab='mine',editing,requestId,previewed;
 function note(t,bad=false){$('.notice').textContent=t;$('.notice').style.color=bad?'#a32e22':''}
@@ -59,6 +174,7 @@ async function load(msg=''){
  data=await api('list');note(msg);show();
 }
 function show(){
+ for(const picker of pickers.splice(0))picker.destroy();
  const tabs=[['mine','یادآوری‌های من'],['inbox','دریافتی‌ها'],['queue',data.admin?'صف سازمان':'وضعیت ارسال']];
  if(+data.can.can_create)tabs.unshift(['new','＋ یادآوری جدید']);
  if(data.manage)tabs.push(['templates','الگو و تقویم کاری']);
@@ -82,22 +198,23 @@ function editor(){
  field('title','عنوان پیام',r.title)+'<div class="grid">'+
  select('module','مبدأ',data.modules.map(m=>[m.module_key,m.name_fa]),r.module||'reminders')+
  select('mode','نوع موعد',[['fixed','تاریخ شمسی'],['relative','چند روز دیگر'],['contract','قبل از موعد پیگیری قرارداد']],r.source?'contract':'fixed')+
- field('clock','ساعت تهران',r.clock||'09:00','time')+
- field('date','تاریخ · سال/ماه/روز',r.anchor?fa(r.anchor*1000,false):data.today)+field('days','روز از امروز',1,'number')+
+ pickerField('clock','ساعت تهران',(r.clock||'09:00').slice(0,5))+
+ pickerField('date','تاریخ شمسی',r.anchor?fa(r.anchor*1000,false):data.today)+field('days','روز از امروز',1,'number')+
  select('source','پیگیری باز قرارداد',data.sources.map(s=>[s.id,s.due_fa+' · '+s.title]),r.source)+field('before','چند روز پیش از موعد',r.before||0,'number')+'</div>'+
  '<h3>گیرندگان</h3><div class="checks targets"></div><div class="grid">'+
  select('freq','تکرار',[['once','یک‌بار'],['day','روزانه'],['week','هفتگی'],['month','ماهانه شمسی'],['year','سالانه شمسی']],r.freq)+
  field('step','فاصلهٔ تکرار',r.step||1,'number')+
  select('end','پایان تکرار',[['open','تا اعلام انجام یا لغو'],['count','تعداد نوبت'],['until','تاریخ پایان']],r.count?'count':r.until?'until':'open')+
- field('count','تعداد نوبت',r.count||3,'number')+field('until','تا تاریخ شمسی',r.until?fa(r.until*1000,false):'')+'</div>'+
+ field('count','تعداد نوبت',r.count||3,'number')+pickerField('until','تا تاریخ شمسی',r.until?fa(r.until*1000,false):'')+'</div>'+
  '<p>برای هر دو هفته، هفتگی و فاصلهٔ ۲ را انتخاب کنید. روز ناموجود به آخرین روز ماه منتقل می‌شود.</p></article>'+
  '<article>'+select('template','هشدار پس از موعد',[[0,'بدون هشدار'],...data.templates.filter(t=>+t.enabled).map(t=>[t.id,t.title])],r.template)+
  '<div class="grid delays"></div><p>هشدارها از موعد هر نوبت محاسبه می‌شوند. در حالت قراردادی، مبنا موعد اصلی پیگیری است.</p></article>'+
  '<div class="line">'+btn('preview','پیش‌نمایش نوبت‌ها','','primary')+btn('tab','انصراف','mine')+'</div><div class="out"></div>';
  const targets=()=>{$('.targets').innerHTML=[['self','خودم'],...data.targets.filter(t=>t.module_key===val('module')).map(t=>[t.code,t.label])].map(([k,t])=>'<label><input type="checkbox" value="'+esc(k)+'" '+((r.targets||['self']).includes(k)?'checked':'')+'>'+esc(t)+'</label>').join('')};
+ initPickers();
  const visible=()=>{
   const mode=val('mode'),repeat=val('freq')!=='once';
-  for(const [k,on] of Object.entries({date:mode==='fixed',days:mode==='relative',source:mode==='contract',before:mode==='contract',step:repeat,end:repeat,count:repeat&&val('end')==='count',until:repeat&&val('end')==='until'}))$('.'+k).parentNode.hidden=!on;
+  for(const [k,on] of Object.entries({date:mode==='fixed',days:mode==='relative',source:mode==='contract',before:mode==='contract',step:repeat,end:repeat,count:repeat&&val('end')==='count',until:repeat&&val('end')==='until'}))$('.'+k).closest('label,.rm-field').hidden=!on;
  };
  const alerts=()=>{
   const t=data.templates.find(t=>t.id==val('template'));
@@ -115,6 +232,7 @@ function payload(){
  for(const k of ['title','module','mode','clock','date','days','source','before','freq','template'])p[k]=val(k);
  p.step=p.freq==='once'?1:val('step');p.count=p.freq!=='once'&&val('end')==='count'?val('count'):0;
  p.until=p.freq!=='once'&&val('end')==='until'?val('until'):'';
+ for(const k of ['clock','date','until'])p[k]=ui.latinDigits(p[k]);
  if(p.count==='0'||p.count===''||(p.freq!=='once'&&val('end')==='until'&&!p.until))throw Error('پایان تکرار را کامل کنید.');
  return p;
 }
@@ -172,7 +290,8 @@ root.addEventListener('click',async e=>{
  }catch(err){note(err instanceof SyntaxError?'پاسخ سرور نامعتبر است. نشست را بررسی کنید.':err.message,true);$('.notice').scrollIntoView({block:'nearest'})}
  finally{busy=false}
 });
-load().catch(()=>note('دریافت اطلاعات ناموفق بود. دسترسی و نصب API را بررسی کنید.',true));
+if(!ui?.DatePicker)note('تقویم مشترک EMCORE بارگذاری نشد. فایل emcore-ui.js و jQuery را بررسی کنید.',true);
+else load().catch(()=>note('دریافت اطلاعات ناموفق بود. دسترسی و نصب API را بررسی کنید.',true));
 })();
 </script>
 </section>
