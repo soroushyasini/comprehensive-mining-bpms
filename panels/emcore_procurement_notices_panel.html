@@ -524,7 +524,7 @@
         <div class="field"><label for="extensionStatus">تمدید شده؟</label><select id="extensionStatus" data-editable><option value="">نامشخص</option><option value="1">بله</option><option value="0">خیر</option></select></div>
         <div class="field span-2"><label for="primaryGuarantee">ضمانت‌نامه</label><input type="text" id="primaryGuarantee" maxlength="255" list="guaranteeOptions" data-editable></div>
         <div class="field"><label for="estimatedAmount">مبلغ برآوردشده</label><input type="text" id="estimatedAmount" maxlength="32" inputmode="numeric" placeholder="۱۲٬۵۰۰٬۰۰۰٬۰۰۰" aria-describedby="estimatedAmountPreview" data-editable><small class="estimated-preview" id="estimatedAmountPreview" aria-live="polite"></small></div>
-        <div class="field"><label for="currency">واحد پول مبلغ برآوردشده</label><div class="select-wrap"><select id="currency" data-editable><option value="تومان">تومان</option></select><svg class="select-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></div></div>
+        <div class="field"><label for="currency">واحد پول مبلغ برآوردشده</label><div class="select-wrap"><select id="currency" data-editable><option value="ریال">ریال</option></select><svg class="select-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></div></div>
 
         <div class="form-section">مسئولیت و دسته‌بندی</div>
         <div class="field"><label for="responsibleUnit">واحد مربوطه</label><div class="select-wrap"><select id="responsibleUnit" data-editable><option value="">انتخاب کنید</option></select><svg class="select-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></div></div>
@@ -593,6 +593,7 @@
   'use strict';
 
   var API = '/emcore_api/emcore_procurement_notices.php';
+  var DEFAULT_NEW_NOTICE_CURRENCY = 'ریال';
   var contractLinks = window.EmcoreContractProcurementLinks;
   if(contractLinks)contractLinks.rememberPanel('procurement');
   var csrfToken = '';
@@ -979,8 +980,8 @@
   }
   function updateEstimatedAmountPreview() {
     var normalized = normalizeEstimatedAmount($('#estimatedAmount').val());
-    var currency = $('#currency').val() || 'تومان';
-    $('#estimatedAmountPreview').text(/^\d{1,24}$/.test(normalized) ? formatEstimatedAmount(normalized) + ' ' + currency : '');
+    var currency = $('#currency').val();
+    $('#estimatedAmountPreview').text(/^\d{1,24}$/.test(normalized) ? formatEstimatedAmount(normalized) + (currency ? ' ' + currency : '') : '');
   }
 
   function applyLookups() {
@@ -988,7 +989,7 @@
     fillDatalist('#sourceOptions', lookups.source_name);
     fillDatalist('#authorityOptions', lookups.contracting_authority);
     fillDatalist('#guaranteeOptions', lookups.primary_guarantee);
-    fillNativeSelect('#currency', lookups.currency_options || ['تومان', 'ریال', 'دلار', 'یورو', 'درهم'], 'انتخاب کنید').val('تومان');
+    fillNativeSelect('#currency', lookups.currency_options || ['تومان', 'ریال', 'دلار', 'یورو', 'درهم'], 'انتخاب کنید').val(DEFAULT_NEW_NOTICE_CURRENCY);
     fillNativeSelect('#deliveryTerm', lookups.delivery_term_options || ['FOB', 'EXW', 'FAS', 'FCA', 'DDP', 'CFR', 'FOT'], 'انتخاب کنید');
     fillNativeSelect('#responsibleUnit', lookups.responsible_unit_options || ['بازرگانی', 'حفاری', 'اکتشاف', 'محدوده معدنی', 'استخراج'], 'انتخاب کنید');
     updateClassificationSelects('', '', '', false);
@@ -1456,7 +1457,7 @@
     closeJalaliDatepicker(false);
     $('#recordId,#lockVersion,#sourceName,#supplierName,#title,#referenceNumber,#quantityText,#amountText,#estimatedAmount,#contractingAuthority,#deliveryTerm,#documentsDeadline,#responseDeadline,#primaryGuarantee,#responsibleUnit,#drillingArea,#interestReason').val('');
     $('#noticeType').val('tender'); $('#registeredOn').val(todayJalali()); $('#submissionMethod').val('');
-    $('#currency').val('تومان'); $('#alertLeadDays').val('5'); $('#extensionStatus').val(''); $('#participationStatus').val('registered');
+    $('#currency').val(DEFAULT_NEW_NOTICE_CURRENCY); $('#alertLeadDays').val('5'); $('#extensionStatus').val(''); $('#participationStatus').val('registered');
     $('#followUpStageText').val(labels.followUpStage.registered);
     updateClassificationSelects('', '', '', false); updateEstimatedAmountPreview();
     $('#fileInput').val(''); $('#fileRole').val('notice_document'); $('#fileList').empty();
