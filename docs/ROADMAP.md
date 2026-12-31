@@ -1,5 +1,9 @@
 # EMCORE security and feature roadmap
 
+## Proposed notification center
+
+The [Persian architecture and rollout plan](NOTIFICATION_CENTER_FA.md) covers private Bale reminders, separate permission to notify others and proposed EMCORE distribution groups independent of existing ProcessMaker groups. Design only, pending acceptance and implementation.
+
 ## Current review — 2026-12-28
 
 See the [current architecture and codebase audit](PROJECT_ONBOARDING.md#current-audit) for the updated portfolio, architecture, findings and verification limits. The earlier dated phases below are historical planning records; the current code, migrations and module-specific runbooks govern implementation and installation.
